@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Darlings Island, NB - 3D map</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/proj4@2.15.0/dist/proj4.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="loading"><div>Loading Darlings Island...</div><div id="loading-step"></div></div>
+
+  <div id="panel">
+    <h1>Darlings Island, NB</h1>
+
+    <div class="row">
+      <button data-view="overview">Overview</button>
+      <button data-view="island">Island</button>
+      <button data-view="top">Top down</button>
+    </div>
+
+    <label><input type="checkbox" id="show-trees" checked /> Trees</label>
+    <label><input type="checkbox" id="show-buildings" checked /> Buildings</label>
+    <label><input type="checkbox" id="show-shadows" checked /> Shadows</label>
+    <label><input type="checkbox" id="show-water" checked /> Water</label>
+    <label><input type="checkbox" id="show-parcels" checked /> Property lines</label>
+
+    <div class="row search">
+      <input id="pid-search" placeholder="Find PID, e.g. 00073130" inputmode="numeric" />
+      <button id="pid-go">Go</button>
+    </div>
+    <div id="parcel-info" hidden></div>
+    <button id="measure-btn" class="wide" title="Shortcut: M">Measure distance</button>
+    <div id="measure-info" hidden></div>
+    <div class="drive-row">
+      <button id="drive-btn" title="Drive from the middle of the view">Drive</button>
+      <select id="drive-vehicle" title="Vehicle"></select>
+    </div>
+    <label class="sub"><input type="checkbox" id="drive-trees" checked /> Trees block the vehicle</label>
+
+    <label class="slider">Time of day <span id="time-label"></span>
+      <input type="range" id="time" min="5.5" max="20.5" step="0.25" value="15" />
+    </label>
+    <label class="slider">Tree draw distance <span id="treedist-label"></span>
+      <input type="range" id="tree-distance" min="500" max="8000" step="250" value="3000" />
+    </label>
+
+    <div id="hover">Point at the map for elevation</div>
+    <div class="help">WASD or left-drag: move (Shift = faster) &middot; Right-drag: rotate/tilt &middot; Scroll: zoom</div>
+    <div class="credits">
+      Elevation: NRCan HRDEM (OGL-Canada).<br />
+      Aerial photos, buildings: Government of New Brunswick (GeoNB).<br />
+      Property lines: Service New Brunswick. Not a legal survey.
+    </div>
+  </div>
+
+  <div id="planner" hidden>
+    <div class="pl-head"><h2 id="pl-title">Editing</h2><button id="pl-done">Done</button></div>
+
+    <div class="row tools">
+      <button data-tool="brush">Brush</button>
+      <button data-tool="area">Draw area</button>
+      <button data-tool="structure">Structure</button>
+      <button data-tool="select">Select</button>
+    </div>
+
+    <div id="pl-type-opts">
+      <label>Land use <select id="pl-area"></select></label>
+      <label><input type="checkbox" id="pl-clear" checked /> Remove trees</label>
+    </div>
+
+    <div id="pl-brush-opts" hidden>
+      <label class="slider">Brush size <span id="pl-radius-label"></span>
+        <input type="range" id="pl-radius" min="2" max="60" step="1" value="10" />
+      </label>
+      <label><input type="checkbox" id="pl-erase" /> Eraser (puts land and trees back)</label>
+      <div class="hint">Hold the left button and drag to paint. [ and ] change the size. Right-drag still rotates the view.</div>
+    </div>
+
+    <div id="pl-area-opts" hidden>
+      <div class="hint" id="pl-draw-hint"></div>
+      <div class="row"><button id="pl-finish">Finish area</button><button id="pl-cancel">Cancel</button></div>
+    </div>
+
+    <div id="pl-structure-opts" hidden>
+      <label>Structure <select id="pl-structure"></select></label>
+      <label>Name (optional) <input type="text" id="pl-label" maxlength="40" placeholder="e.g. Main house" /></label>
+      <div class="grid2">
+        <label id="pl-len-wrap">Length (m) <input type="number" id="pl-len" min="1" max="300" step="0.5" /></label>
+        <label><span id="pl-wid-label">Width (m)</span> <input type="number" id="pl-wid" min="1" max="300" step="0.5" /></label>
+        <label id="pl-eave-wrap">Wall height (m) <input type="number" id="pl-eave" min="1" max="60" step="0.5" /></label>
+        <label id="pl-roof-wrap">Roof <select id="pl-roof"></select></label>
+        <label id="pl-wall-wrap">Walls <input type="color" id="pl-wall" /></label>
+        <label><span id="pl-roofcol-label">Roof</span> <input type="color" id="pl-roofcol" /></label>
+      </div>
+      <label id="pl-openings-wrap">Windows and doors <select id="pl-openings"></select></label>
+      <label id="pl-chimney-wrap"><input type="checkbox" id="pl-chimney" /> Chimney</label>
+      <label id="pl-solar-roof-wrap"><input type="checkbox" id="pl-solar-roof" /> Solar panels on the roof</label>
+      <div class="hint" id="pl-struct-info"></div>
+      <div id="pl-check"></div>
+      <button id="pl-default-size" class="wide">Standard size and colours</button>
+      <label class="slider">Angle
+        <span class="angle"><input type="range" id="pl-angle" min="0" max="359" step="1" value="0" />
+        <input type="number" id="pl-angle-num" min="0" max="359" step="any" value="0" /> &deg;</span>
+      </label>
+      <div class="row"><button id="pl-align">Line up with lot line</button><button id="pl-match">Match nearest building</button></div>
+      <div class="hint" id="pl-struct-hint">Mouse wheel rotates (15&deg; steps, Shift for 1&deg;). Ctrl + wheel zooms. Q / E also rotate. Click to place.</div>
+    </div>
+    <div class="hint" id="pl-select-hint" hidden>Click an area or structure you've placed to change it. Drag a structure to move it; scroll over it to rotate.</div>
+    <div id="pl-selected" hidden>
+      <div id="pl-sel-text"></div>
+      <div class="row"><button id="pl-move">Move</button><button id="pl-duplicate">Duplicate</button><button id="pl-delete">Delete</button></div>
+    </div>
+
+    <button id="pl-clear-lot" class="wide">Clear all trees on this property</button>
+
+    <h3>This property</h3>
+    <div id="pl-lot-stats" class="stats"></div>
+    <h3>Whole plan</h3>
+    <div id="pl-plan-stats" class="stats"></div>
+    <h3 id="pl-struct-list-head" hidden>Buildings in the plan</h3>
+    <div id="pl-struct-list" class="slist"></div>
+
+    <div class="row"><button id="pl-undo">Undo</button><button id="pl-reset">Reset plan</button></div>
+    <div class="row"><button id="pl-export">Save to file</button><button id="pl-import">Load file</button></div>
+    <input type="file" id="pl-import-file" accept=".json,application/json" hidden />
+    <div class="hint">Your plan saves automatically in this browser. Ctrl+Z undoes, Delete removes the selection, Esc cancels.</div>
+    <div class="warn" id="pl-warn" hidden>The browser's storage is full, so changes are no longer saved automatically. Use Save to file.</div>
+  </div>
+
+  <div id="measure-tip" hidden></div>
+  <div id="drive-hud" hidden>
+    <div class="dh-main">
+      <div class="dh-speed"><span id="drive-speed">0</span><small>km/h</small><span id="drive-gear">P</span></div>
+      <div class="dh-text">
+        <div id="drive-road"></div>
+        <div id="drive-info"></div>
+      </div>
+      <button id="drive-exit">Exit (Esc)</button>
+    </div>
+    <div class="dh-help">W / &uarr; drive &middot; S / &darr; brake, reverse &middot; A D / &larr; &rarr; steer &middot; Space handbrake &middot; C camera &middot; R reset &middot; drag to look &middot; wheel zoom &middot; controller: RT / LT / left stick</div>
+    <div id="drive-msg" hidden></div>
+  </div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "name": "Darlings Island, New Brunswick",
+  "crs": "EPSG:2953",
+  "extent": {
+    "minX": 2545000,
+    "minY": 7385500,
+    "maxX": 2551500,
+    "maxY": 7392500,
+    "width": 6500,
+    "height": 7000
+  },
+  "center": {
+    "lon": -65.882655,
+    "lat": 45.499616
+  },
+  "chunk": 500,
+  "chunkCols": 13,
+  "chunkRows": 14,
+  "imagePx": 1024,
+  "terrain": {
+    "file": "terrain.bin",
+    "cols": 3251,
+    "rows": 3501,
+    "step": 2,
+    "units": "cm"
+  },
+  "waterLevel": 0.45,
+  "buildings": 1670,
+  "trees": 198218,
+  "treePosScale": 8,
+  "sources": [
+    "Elevation: NRCan HRDEM Mosaic 1 m (DTM/DSM), Open Government Licence - Canada",
+    "Aerial photos and building footprints: Government of New Brunswick, GeoNB"
+  ]
+}

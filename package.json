@@ -1,0 +1,22 @@
+{
+  "name": "darlings-island-map",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D map of Darlings Island, New Brunswick, built from open LiDAR, aerial photos and building footprints",
+  "type": "commonjs",
+  "scripts": {
+    "fetch": "node scripts/fetch-elevation.mjs && node scripts/fetch-imagery.mjs && node scripts/fetch-buildings.mjs && node scripts/fetch-water.mjs",
+    "build": "node --max-old-space-size=4096 scripts/build.mjs && node --max-old-space-size=4096 scripts/farmland.mjs && node --max-old-space-size=4096 scripts/parcels.mjs && node scripts/roads.mjs",
+    "start": "http-server public -p 8080 -c-1",
+    "screenshot": "node scripts/screenshot.mjs"
+  },
+  "dependencies": {
+    "geotiff": "^3.0.5",
+    "jpeg-js": "^0.4.4",
+    "proj4": "^2.23.1"
+  },
+  "devDependencies": {
+    "http-server": "^14.1.1",
+    "puppeteer-core": "^26.3.0"
+  }
+}

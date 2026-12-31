@@ -1,0 +1,9 @@
+node_modules/
+cache/
+# Large generated data (rebuild with npm run fetch / npm run build; also in the full backups)
+public/data/imagery/
+public/data/terrain.bin
+public/data/trees.bin
+public/data/overview.jpg
+public/data/landclass.png
+public/data/shore.bin
