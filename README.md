@@ -142,14 +142,30 @@ estimate (`scripts/farmland.mjs`). Property lines are for reference and are not 
 | Water | GeoNB hydrographic network water bodies | River surface drawn at the LiDAR water level (about 0.45 m). |
 | Property lines | Service New Brunswick parcels (GeoNB) | 1,709 parcels in the map, 277 on the island. |
 
+## Graphics
+
+Pick **Graphics: Low / Medium / High / Ultra** in the panel (the page reloads; your plan is kept).
+The frame rate shows next to it. You can also open `http://localhost:8080/?quality=ultra`.
+
+- Sky and light: physical sky model; the same sky lights everything, so colour follows the time of day.
+- Roads: real paved surfaces from the NB Road Network: asphalt with yellow dashed centre lines and
+  white edge lines on through roads (60 km/h and up, routes), plain asphalt on side streets, gravel
+  shoulders, and packed gravel for unpaved roads. The road strips appear within about 1 km of the camera.
+- Ground: close up, the photo is mixed with detail textures (grass, meadow, forest floor, dirt,
+  gravel, rock) chosen from the land class, plus shading from the terrain.
+- Grass: blades near the camera on open ground, coloured from the photo, moving in the wind.
+- Trees: layered spruce/fir and leafy hardwoods near the camera, simpler shapes further out, gentle sway.
+- Houses: siding, shingles and windows. Water: reflections, waves, lighter shallows.
+- Low turns off detail textures, grass and HD photos. Ultra draws grass and detailed trees further out.
+
 ## Rebuilding the data
 
 The processed files in `public/data` (about 86 MB) are already built. To regenerate them (about
 402 MB is cached in `cache/`):
 
 ```powershell
-npm run fetch   # download elevation, photos, footprints, water bodies
-npm run build   # produce public/data, the farmland estimate, per-property figures and roads.json
+npm run fetch   # download elevation, photos (normal and HD), footprints, water bodies, ground textures
+npm run build   # produce public/data, the farmland estimate, per-property figures, roads.json and ground.png
 ```
 
 The area is set in `scripts/config.mjs` (`BBOX_WGS` and `PAD`). Larger areas need more memory and
@@ -167,3 +183,5 @@ make the viewer slower.
 - Elevation: Natural Resources Canada, Open Government Licence - Canada.
 - Aerial photos and building footprints, water bodies: Government of New Brunswick (GeoNB). Check
   GeoNB's terms before publishing or using commercially.
+- Ground textures: ambientCG (ambientcg.com), CC0. Water normal map: three.js examples, MIT.
+- three.js: MIT licence.

@@ -1,11 +1,15 @@
 // Downloads GeoNB aerial photos, one JPEG per terrain chunk, in EPSG:2953 so they line up exactly
 // with the terrain grid. Output: public/data/imagery/<col>_<row>.jpg (row 0 = north).
+// With --hd: 2048 px per chunk (about 0.24 m per pixel) into public/data/imagery-hd/, used for the
+// chunks nearest the camera. GeoNB's 2021 photos hold real detail down to roughly that size.
 import fs from "node:fs";
 import path from "node:path";
 import { CHUNK, EXTENT, IMAGE_PX, OUT } from "./config.mjs";
 
 const SERVICE = "https://geonb.snb.ca/arcgis/rest/services/GeoNB_Basemap_Imagery/MapServer/export";
-const dir = path.join(OUT, "imagery");
+const HD = process.argv.includes("--hd");
+const PX = HD ? 2048 : IMAGE_PX;
+const dir = path.join(OUT, HD ? "imagery-hd" : "imagery");
 fs.mkdirSync(dir, { recursive: true });
 
 const cols = EXTENT.width / CHUNK;
@@ -22,8 +26,9 @@ async function fetchChunk([c, r]) {
     bbox: `${xmin},${ymax - CHUNK},${xmin + CHUNK},${ymax}`,
     bboxSR: "2953",
     imageSR: "2953",
-    size: `${IMAGE_PX},${IMAGE_PX}`,
+    size: `${PX},${PX}`,
     format: "jpg",
+    compressionQuality: HD ? "85" : "75",
     transparent: "false",
     f: "image",
   });

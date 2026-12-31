@@ -53,11 +53,20 @@
       <input type="range" id="tree-distance" min="500" max="8000" step="250" value="3000" />
     </label>
 
+    <div class="row graphics-row">
+      <label for="quality">Graphics</label>
+      <select id="quality" title="Graphics quality (reloads the page)">
+        <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option>
+      </select>
+      <span id="fps" title="Frames per second"></span>
+    </div>
+
     <div id="hover">Point at the map for elevation</div>
     <div class="help">WASD or left-drag: move (Shift = faster) &middot; Right-drag: rotate/tilt &middot; Scroll: zoom</div>
     <div class="credits">
       Elevation: NRCan HRDEM (OGL-Canada).<br />
       Aerial photos, buildings: Government of New Brunswick (GeoNB).<br />
+      Ground textures: ambientCG (CC0). Engine: three.js (MIT).<br />
       Property lines: Service New Brunswick. Not a legal survey.
     </div>
   </div>

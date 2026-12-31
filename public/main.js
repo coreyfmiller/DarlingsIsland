@@ -3,10 +3,16 @@
 // v (south) measured from the extent's north-west corner; world x = u - W/2, z = v - H/2.
 import * as THREE from "three";
 import { MapControls } from "three/addons/controls/MapControls.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { initPlanner, AREA_TYPES } from "./planner.js";
 import { initMeasure } from "./measure.js";
 import { initDrive, VEHICLES } from "./drive.js";
+import { QUALITY, pickQuality, loadDetailTextures, loadGroundInfo, makeTerrainPatcher, makeSky, horizonColour, makeWater } from "./gfx.js";
+import { makeRoads } from "./roads.js";
+import { makeGrass, groundClasses } from "./grass.js";
+import { coniferGeometry, hardwoodGeometry, treeMaterial } from "./trees.js";
+
+const QUALITY_KEY = pickQuality();
+const Q = QUALITY[QUALITY_KEY];
 
 const $ = (id) => document.getElementById(id);
 const setStep = (text) => ($("loading-step").textContent = text);
@@ -45,15 +51,19 @@ const lonLatFromWorld = (x, z) => nb.inverse([x + W / 2 + meta.extent.minX, meta
 // Renderer, scene, camera
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
+// Filmic tone mapping: bright skies and sunlit roofs roll off softly instead of clipping.
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.8;
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const HORIZON = new THREE.Color(0xc9dbe8);
-scene.fog = new THREE.FogExp2(HORIZON, 0.000065);
+const HORIZON = new THREE.Color(0xc6d6e4);
+// Distance haze; its colour follows the sky at the horizon (setTimeOfDay).
+scene.fog = new THREE.FogExp2(HORIZON.clone(), 0.000105);
 
 const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 1, 200000);
 const controls = new MapControls(camera, renderer.domElement);
@@ -65,23 +75,15 @@ controls.maxDistance = 14000;
 controls.zoomToCursor = true;
 controls.listenToKeyEvents(window);
 
-// Gradient sky dome.
-scene.add(new THREE.Mesh(
-  new THREE.SphereGeometry(90000, 32, 16),
-  new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x5b8fc7) }, bottom: { value: HORIZON } },
-    vertexShader: "varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
-    fragmentShader: "uniform vec3 top; uniform vec3 bottom; varying vec3 vDir; void main(){ float t = pow(clamp(vDir.y,0.0,1.0),0.5); gl_FragColor = vec4(mix(bottom, top, t),1.0);\n#include <colorspace_fragment>\n}",
-  })
-));
+// Physical sky; rendered into an environment map it also provides the soft sky light.
+const skySys = makeSky({ renderer, scene });
 
-// Lighting: sun with shadows plus sky/ground fill.
-const hemi = new THREE.HemisphereLight(0xdbe8f5, 0x5c5a45, 1.4);
+// Lighting: sun with shadows, the sky's environment light, and a weak ground bounce.
+const hemi = new THREE.HemisphereLight(0xdbe8f5, 0x4a4a38, 0.35);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff3e0, 2.6);
+const sun = new THREE.DirectionalLight(0xfff3e0, 3.2);
 sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap);
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.6;
 sun.shadow.camera.near = 1;
@@ -100,9 +102,16 @@ function setTimeOfDay(hours) {
   sunDir.set(Math.sin(az) * Math.cos(e), Math.sin(e), -Math.cos(az) * Math.cos(e)).normalize();
   // Warmer, dimmer light near sunrise and sunset.
   const k = THREE.MathUtils.clamp(el / 0.5, 0, 1);
-  sun.intensity = 0.6 + 2.0 * k;
-  sun.color.setRGB(1, 0.75 + 0.2 * k, 0.55 + 0.35 * k);
-  hemi.intensity = 0.7 + 0.7 * k;
+  sun.intensity = 0.4 + 2.6 * k;
+  sun.color.setRGB(1, 0.72 + 0.24 * k, 0.5 + 0.4 * k);
+  hemi.intensity = 0.15 + 0.25 * k;
+  scene.environmentIntensity = 0.35 + 0.65 * k;
+  skySys.update(sunDir);
+  horizonColour(el, scene.fog.color);
+  if (typeof water !== "undefined" && water.material.uniforms?.sunDirection) {
+    water.material.uniforms.sunDirection.value.copy(sunDir);
+    water.material.uniforms.sunColor.value.copy(sun.color).multiplyScalar(0.6 + 0.4 * k);
+  }
   const h = Math.floor(hours), m = Math.round((hours - h) * 60);
   $("time-label").textContent = `${h}:${String(m).padStart(2, "0")}`;
 }
@@ -122,9 +131,12 @@ const texLoader = new THREE.TextureLoader();
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
 function prepTexture(t) {
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = maxAniso;
+  t.anisotropy = Math.min(maxAniso, Q.aniso);
   return t;
 }
+setStep("Loading ground textures");
+const groundTex = await loadGroundInfo();
+const detailTex = Q.detail ? await loadDetailTextures() : null;
 setStep("Loading aerial photos");
 const overviewTex = prepTexture(await texLoader.loadAsync("data/overview.jpg"));
 // Plan overlay: a 2 m grid the planner's brush paints into. Each cell holds an area type index
@@ -144,59 +156,14 @@ const overlayUniforms = {
   planOpacity: { value: [0, ...areaKeys.map((k) => Math.min(0.85, AREA_TYPES[k].opacity + 0.1))] },
 };
 const OVERLAY_N = areaKeys.length + 1;
-function withPlanOverlay(material) {
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, overlayUniforms);
-    shader.vertexShader = "varying vec3 vPlanWorld;\n" + shader.vertexShader.replace(
-      "#include <begin_vertex>", "#include <begin_vertex>\nvPlanWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    // Cell value: area type index + 1 in the low 7 bits; bit 7 set means trees were removed.
-    // Cleared cells replace the aerial photo (which still shows the old trees) with a procedural
-    // surface: crop rows for farmland, beds for gardens, water for ponds, grass for everything else.
-    // Uncleared cells (goat forest, woodlot...) just get a colour tint.
-    const idx = (k) => areaKeys.indexOf(k) + 1;
-    shader.fragmentShader =
-      `varying vec3 vPlanWorld;\nuniform sampler2D planMask;\nuniform vec2 planSize;\nuniform vec3 planColors[${OVERLAY_N}];\nuniform float planOpacity[${OVERLAY_N}];
-      float planHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float planNoise(vec2 p) {
-        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(planHash(i), planHash(i + vec2(1, 0)), f.x), mix(planHash(i + vec2(0, 1)), planHash(i + vec2(1, 1)), f.x), f.y);
-      }
-      vec3 planGrass(vec2 p) {
-        float n = 0.5 * planNoise(p * 0.6) + 0.3 * planNoise(p * 0.13) + 0.2 * planNoise(p * 2.7);
-        return mix(vec3(0.075, 0.16, 0.035), vec3(0.20, 0.30, 0.06), n);
-      }\n` +
-      shader.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
-        {
-          vec2 pUV = (vPlanWorld.xz + 0.5 * planSize) / planSize;
-          int raw = int(texture2D(planMask, pUV).r * 255.0 + 0.5);
-          bool cleared = raw >= 128;
-          int pi = cleared ? raw - 128 : raw;
-          if (pi > 0 && pi < ${OVERLAY_N}) {
-            vec2 p = vPlanWorld.xz;
-            if (cleared) {
-              vec3 c = planGrass(p);
-              if (pi == ${idx("farmland")}) {
-                float row = smoothstep(0.35, 0.65, abs(fract(p.x / 1.5) - 0.5) * 2.0);
-                c = mix(vec3(0.11, 0.07, 0.035), mix(vec3(0.10, 0.20, 0.03), vec3(0.17, 0.26, 0.04), planNoise(p * 0.4)), row);
-              } else if (pi == ${idx("garden")}) {
-                float bed = step(0.45, fract(p.x / 2.4));
-                c = mix(vec3(0.09, 0.055, 0.03), vec3(0.06, 0.18, 0.03) * (0.8 + 0.4 * planNoise(p * 3.0)), bed);
-              } else if (pi == ${idx("pond")}) {
-                c = mix(vec3(0.025, 0.07, 0.10), vec3(0.04, 0.11, 0.15), planNoise(p * 0.3));
-              } else if (pi == ${idx("clearOnly")}) {
-                c = mix(c, vec3(0.16, 0.13, 0.06), 0.25 * planNoise(p * 0.5)); // a little bare ground
-              }
-              diffuseColor.rgb = mix(c, planColors[pi], 0.12);
-            } else {
-              diffuseColor.rgb = mix(diffuseColor.rgb, planColors[pi], planOpacity[pi]);
-            }
-          }
-        }`);
-  };
-  material.customProgramCacheKey = () => "plan-overlay";
-  return material;
-}
-const overviewMat = withPlanOverlay(new THREE.MeshLambertMaterial({ map: overviewTex, side: THREE.DoubleSide }));
+// Terrain shader (photo, detail textures, ambient occlusion, plan paint): see gfx.js.
+const patchTerrain = makeTerrainPatcher({
+  planUniforms: overlayUniforms, planKeys: areaKeys, groundTex, detail: detailTex,
+  size: new THREE.Vector2(W, H), waterLevel: meta.waterLevel, quality: Q,
+});
+const terrainMaterial = (map) => patchTerrain(new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }));
+
+const overviewMat = terrainMaterial(overviewTex);
 
 function buildChunkGeometry(c, r, stride, chunkUV) {
   const n = CELLS / stride + 1;
@@ -302,19 +269,35 @@ function ensureLevel(ch, level) {
     return true;
   }
   // Level 0 needs its photo first. Keep showing the coarser level until it arrives.
-  if (!ch.loading) {
-    ch.loading = true;
-    texLoader.load(`data/imagery/${ch.c}_${ch.r}.jpg`, (tex) => {
-      ch.loading = false;
-      if (ch.wantNear === false) { tex.dispose(); return; }
-      const m = makeChunkMesh(ch.c, ch.r, 1, true,
-        withPlanOverlay(new THREE.MeshLambertMaterial({ map: prepTexture(tex), side: THREE.DoubleSide })), true);
+  if (!ch.loading) loadNearPhoto(ch);
+  return false;
+}
+
+// Photo for a near chunk: the 2048 px one (about 0.24 m per pixel) when the chunk is within the
+// quality setting's HD distance, otherwise the 1024 px one. Also swaps an existing chunk's photo.
+function loadNearPhoto(ch) {
+  const hd = !!ch.wantHD;
+  ch.loading = true;
+  texLoader.load(`data/${hd ? "imagery-hd" : "imagery"}/${ch.c}_${ch.r}.jpg`, (tex) => {
+    ch.loading = false;
+    if (ch.wantNear === false) { tex.dispose(); return; }
+    prepTexture(tex);
+    if (ch.meshes[0]) {
+      const mat = ch.meshes[0].material;
+      mat.map.dispose();
+      mat.map = tex;
+      mat.needsUpdate = true;
+    } else {
+      const m = makeChunkMesh(ch.c, ch.r, 1, true, terrainMaterial(tex), true);
       m.visible = false;
       ch.meshes[0] = m; terrainGroup.add(m);
       ch.current = -1; // force a visibility refresh
-    });
-  }
-  return false;
+    }
+    ch.hd = hd;
+  }, undefined, () => {
+    ch.loading = false;
+    if (hd) { ch.hdMissing = true; ch.wantHD = false; } // no HD photo for this chunk: use the normal one
+  });
 }
 
 function disposeNear(ch) {
@@ -323,15 +306,20 @@ function disposeNear(ch) {
   terrainGroup.remove(m);
   disposeMesh(m); m.material.map.dispose(); m.material.dispose();
   ch.meshes[0] = null;
+  ch.hd = undefined;
 }
 
+let roadSys = null; // road surfaces (roads.js), shown on full-detail chunks
 function updateTerrainLOD() {
   for (const ch of chunks) {
     const d = ch.box.distanceToPoint(camera.position);
     let want = LODS.findIndex((l) => d < l.maxDist);
     ch.wantNear = want === 0;
+    ch.wantHD = !ch.hdMissing && d < Q.hdDist;
+    if (ch.meshes[0] && !ch.loading && ch.hd !== ch.wantHD) loadNearPhoto(ch);
     let show = want;
     while (show < 2 && !ensureLevel(ch, show)) show++;
+    roadSys?.setChunkVisible(ch.c, ch.r, show === 0);
     if (show !== ch.current) {
       ch.meshes.forEach((m, i) => m && (m.visible = i === show));
       ch.current = show;
@@ -363,12 +351,8 @@ function buildBase() {
 }
 buildBase();
 
-const water = new THREE.Mesh(
-  new THREE.PlaneGeometry(W, H).rotateX(-Math.PI / 2),
-  new THREE.MeshPhongMaterial({ color: 0x2f5866, specular: 0x99aabb, shininess: 60, transparent: true, opacity: 0.88 })
-);
-water.position.y = meta.waterLevel;
-water.renderOrder = 1;
+setStep("Filling the river");
+const water = await makeWater({ W, H, waterLevel: meta.waterLevel, groundTex, sunDir, quality: Q, fog: true });
 scene.add(water);
 
 // ------------------------------------------------------------------------------------------------
@@ -378,6 +362,9 @@ setStep("Building houses");
 const buildingData = await (await fetch("data/buildings.json")).json();
 // Road centrelines for drive mode (optional: older data folders don't have them).
 const roadData = await fetch("data/roads.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+setStep("Paving roads");
+roadSys = await makeRoads({ roads: roadData, heightAt, toX, toZ, chunkSize: meta.chunk, W, H, maxAniso: Math.min(maxAniso, Q.aniso) });
+scene.add(roadSys.group);
 
 function distToRing(u, v, ring) {
   let best = Infinity;
@@ -403,12 +390,99 @@ function subdivide(a, b, c, maxEdge, emit) {
   else { const x = mid(c, a); subdivide(a, b, x, maxEdge, emit); subdivide(x, b, c, maxEdge, emit); }
 }
 
+// Building surfaces: procedural siding on walls, shingle courses on pitched roofs, a grid on solar
+// panels, glossy glass. Colours come from the per-vertex colours; patterns are from world position.
+function buildingMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.82, metalness: 0 });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = "attribute vec4 bwin;\nvarying vec4 vWin;\nvarying vec3 vBW;\nvarying vec3 vBN;\n" + shader.vertexShader.replace("#include <begin_vertex>",
+      "#include <begin_vertex>\nvWin = bwin;\nvBW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvBN = normalize(mat3(modelMatrix) * objectNormal);");
+    shader.fragmentShader = `varying vec4 vWin;\nvarying vec3 vBW;\nvarying vec3 vBN;\nfloat bGlass = 0.0;
+      float bHash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }\n` + shader.fragmentShader
+      .replace("#include <color_fragment>", `#include <color_fragment>
+      {
+        vec3 n = normalize(vBN) * (gl_FrontFacing ? 1.0 : -1.0);
+        vec3 c = diffuseColor.rgb;
+        float luma = dot(c, vec3(0.299, 0.587, 0.114));
+        float dist = length(vBW - cameraPosition);
+        float fade = 1.0 - smoothstep(150.0, 600.0, dist);
+        bool panel = c.b > c.r + 0.06 && c.b > c.g && luma < 0.12;
+        if (luma < 0.035 && !panel) bGlass = 1.0;
+        if (fade > 0.0 && bGlass < 0.5) {
+          if (abs(n.y) < 0.35) {
+            // Wall: horizontal siding boards 0.2 m apart.
+            // (Faded out where the boards are too small on screen, to avoid shimmering stripes.)
+            float board = fract(vBW.y / 0.2);
+            float fine = 1.0 - smoothstep(0.25, 0.6, fwidth(vBW.y / 0.2));
+            float groove = smoothstep(0.0, 0.12, board) * (0.94 + 0.06 * board);
+            c *= mix(1.0, groove, fade * fine);
+            // Windows on existing buildings: one row per 2.8 m storey, about every 3.2 m along the
+            // wall, centred on it, with white trim and a mullion.
+            float len = vWin.y;
+            if (len > 2.5) {
+              float nW = max(1.0, floor((len - 0.8) / 3.2));
+              float cellW = len / nW;
+              float x = (fract(vWin.x / cellW) - 0.5) * cellW;
+              float rel = vBW.y - vWin.z - 0.9;
+              float storey = floor(rel / 2.8);
+              float y = rel - storey * 2.8;
+              bool fits = storey >= 0.0 && vWin.z + 0.9 + storey * 2.8 + 1.35 < vWin.w - 0.25 && len > 3.0;
+              float hw = min(0.55, cellW * 0.3);
+              if (fits && abs(x) < hw + 0.09 && y > -0.09 && y < 1.35 + 0.09) {
+                bool glassHere = abs(x) < hw && y > 0.0 && y < 1.35 && abs(x) > 0.03;
+                if (glassHere) {
+                  float sky = clamp(0.35 + 0.5 * (y / 1.35), 0.0, 1.0);
+                  c = mix(vec3(0.05, 0.065, 0.08), vec3(0.16, 0.2, 0.25), sky * 0.6);
+                  bGlass = 1.0;
+                } else {
+                  c = vec3(0.82, 0.82, 0.8);
+                }
+              }
+            }
+          } else if (abs(n.y) < 0.985) {
+            vec2 dir = normalize(n.xz + 1e-5);
+            float along = dot(vBW.xz, vec2(-dir.y, dir.x));
+            if (panel) {
+              // Solar panels: 1 m x 1.7 m modules with light frames.
+              float a = fract(along / 1.0), b = fract(vBW.y / (1.7 * sqrt(1.0 - n.y * n.y) + 0.001));
+              float edge = max(1.0 - smoothstep(0.0, 0.03, a) * smoothstep(1.0, 0.97, a), 1.0 - smoothstep(0.0, 0.03, b) * smoothstep(1.0, 0.97, b));
+              c = mix(c, vec3(0.55, 0.57, 0.6), edge * 0.8 * fade);
+            } else {
+              // Shingles: courses 0.14 m high, staggered joints every 0.33 m.
+              float row = floor(vBW.y / 0.14);
+              float course = fract(vBW.y / 0.14);
+              float joint = fract(along / 0.33 + 0.5 * mod(row, 2.0));
+              float shade = 0.86 + 0.14 * smoothstep(0.0, 0.5, course);
+              shade *= 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.05, joint));
+              shade *= 0.92 + 0.16 * bHash(vec2(row, floor(along / 0.33)));
+              c *= mix(1.0, shade, fade * (1.0 - smoothstep(0.3, 0.7, fwidth(vBW.y / 0.14))));
+            }
+          }
+        }
+        diffuseColor.rgb = c;
+      }`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, 0.08, bGlass);`);
+  };
+  m.customProgramCacheKey = () => "buildings";
+  return m;
+}
+
 function buildBuildings(list) {
-  const pos = [], col = [];
+  const pos = [], col = [], win = [];
   const c = new THREE.Color();
-  const tri = (a, b, d, colour) => {
+  const tri = (a, b, d, colour, w) => {
     pos.push(...a, ...b, ...d);
     for (let i = 0; i < 3; i++) col.push(colour.r, colour.g, colour.b);
+    if (w) win.push(...w); else win.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  };
+  // Wall of an existing building (from the footprint data): carries the distance along the wall, the
+  // wall's length and its bottom and top heights, from which the shader draws windows.
+  const wallQuad = (a, b, d, e, colour, bottom, top) => {
+    const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const A = [0, len, bottom, top], B = [len, len, bottom, top];
+    tri(a, b, d, colour, [...A, ...B, ...B]);
+    tri(a, d, e, colour, [...A, ...B, ...A]);
   };
   const quad = (a, b, d, e, colour) => { tri(a, b, d, colour); tri(a, d, e, colour); };
   const P = (u, v, y) => [toX(u), y, toZ(v)];
@@ -581,10 +655,10 @@ function buildBuildings(list) {
       const L = b.halfLen, Wd = b.halfWid;
       const at = (sa, sp, y) => P(cu + ax * sa + px * sp, cv + ay * sa + py * sp, y);
       // Long walls.
-      for (const sp of [-Wd, Wd]) quad(at(-L, sp, base), at(L, sp, base), at(L, sp, b.eave), at(-L, sp, b.eave), wall);
+      for (const sp of [-Wd, Wd]) wallQuad(at(-L, sp, base), at(L, sp, base), at(L, sp, b.eave), at(-L, sp, b.eave), wall, b.ground, b.eave);
       // End walls with the gable triangle.
       for (const sa of [-L, L]) {
-        quad(at(sa, -Wd, base), at(sa, Wd, base), at(sa, Wd, b.eave), at(sa, -Wd, b.eave), wall);
+        wallQuad(at(sa, -Wd, base), at(sa, Wd, base), at(sa, Wd, b.eave), at(sa, -Wd, b.eave), wall, b.ground, b.eave);
         tri(at(sa, -Wd, b.eave), at(sa, Wd, b.eave), at(sa, 0, b.ridge), wall);
       }
       // Roof slopes with a small overhang.
@@ -596,7 +670,7 @@ function buildBuildings(list) {
       const ring = b.ring;
       for (let i = 0; i < ring.length; i++) {
         const [u0, v0] = ring[i], [u1, v1] = ring[(i + 1) % ring.length];
-        quad(P(u0, v0, base), P(u1, v1, base), P(u1, v1, b.eave), P(u0, v0, b.eave), wall);
+        wallQuad(P(u0, v0, base), P(u1, v1, base), P(u1, v1, b.eave), P(u0, v0, b.eave), wall, b.ground, b.eave);
       }
       // Roof height rises with distance from the nearest wall, capped at the ridge.
       const roofH = (u, v) => Math.min(b.ridge, b.eave + b.slope * distToRing(u, v, ring));
@@ -608,7 +682,7 @@ function buildBuildings(list) {
       const ring = b.ring;
       for (let i = 0; i < ring.length; i++) {
         const [u0, v0] = ring[i], [u1, v1] = ring[(i + 1) % ring.length];
-        quad(P(u0, v0, base), P(u1, v1, base), P(u1, v1, b.ridge), P(u0, v0, b.ridge), wall);
+        wallQuad(P(u0, v0, base), P(u1, v1, base), P(u1, v1, b.ridge), P(u0, v0, b.ridge), wall, b.ground, b.ridge);
       }
       const contour = ring.map(([u, v]) => new THREE.Vector2(u, v));
       for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(contour, [])) {
@@ -619,8 +693,9 @@ function buildBuildings(list) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute("bwin", new THREE.Float32BufferAttribute(win, 4));
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(g, buildingMaterial());
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
@@ -635,25 +710,11 @@ setStep("Planting trees");
 const treeBytes = new DataView(await (await fetch("data/trees.bin")).arrayBuffer());
 const TREE_SCALE = meta.treePosScale ?? 10; // stored units per metre
 
-function coloured(geom, hex) {
-  const g = geom.toNonIndexed();
-  const c = new THREE.Color(hex);
-  const arr = new Float32Array(g.attributes.position.count * 3);
-  for (let i = 0; i < arr.length; i += 3) { arr[i] = c.r; arr[i + 1] = c.g; arr[i + 2] = c.b; }
-  g.setAttribute("color", new THREE.BufferAttribute(arr, 3));
-  g.deleteAttribute("uv");
-  return g;
-}
-// Unit-sized trees: base at y = 0, top at y = 1, crown radius 1. Instances scale them.
-const coniferGeom = mergeGeometries([
-  coloured(new THREE.CylinderGeometry(0.07, 0.09, 0.2, 5).translate(0, 0.1, 0), 0x4a3424),
-  coloured(new THREE.ConeGeometry(1, 0.88, 7).translate(0, 0.12 + 0.44, 0), 0x2c4f2a),
-]);
-const hardwoodGeom = mergeGeometries([
-  coloured(new THREE.CylinderGeometry(0.06, 0.09, 0.45, 5).translate(0, 0.225, 0), 0x4f3a28),
-  coloured(new THREE.IcosahedronGeometry(1, 1).scale(1, 0.4, 1).translate(0, 0.58, 0), 0x557f34),
-]);
-const treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+// Unit-sized tree models (trees.js): detailed ones near the camera, simple ones further out. The
+// near meshes share the far meshes' instance buffers, so hiding a tree hides both.
+const treeGeoms = [[coniferGeometry(false), coniferGeometry(true)], [hardwoodGeometry(false), hardwoodGeometry(true)]];
+const windTime = { value: 0 };
+const treeMat = treeMaterial(windTime);
 
 const treeGroups = new Map();
 // Per-tree bookkeeping so the planner can hide individual trees: position, height, and which
@@ -683,7 +744,7 @@ const treeMeshes = [];
     const kinds = [ids.filter((t) => treeBytes.getUint8(t * 8 + 7) & 128), ids.filter((t) => !(treeBytes.getUint8(t * 8 + 7) & 128))];
     kinds.forEach((list, kind) => {
       if (!list.length) return;
-      const mesh = new THREE.InstancedMesh(kind === 0 ? coniferGeom : hardwoodGeom, treeMat, list.length);
+      const mesh = new THREE.InstancedMesh(treeGeoms[kind][0], treeMat, list.length);
       const meshIndex = treeMeshes.length;
       list.forEach((t, i) => {
         treeMeshOf[t] = meshIndex; treeSlotOf[t] = i;
@@ -704,6 +765,17 @@ const treeMeshes = [];
       mesh.computeBoundingSphere();
       treeMeshes.push({ mesh, original: mesh.instanceMatrix.array.slice() });
       group.add(mesh);
+      if (Q.nearTrees > 0) {
+        const near = new THREE.InstancedMesh(treeGeoms[kind][1], treeMat, list.length);
+        near.instanceMatrix = mesh.instanceMatrix;
+        near.instanceColor = mesh.instanceColor;
+        near.castShadow = near.receiveShadow = true;
+        near.boundingSphere = mesh.boundingSphere;
+        near.visible = false;
+        near.userData.near = true;
+        mesh.userData.far = true;
+        group.add(near);
+      }
     });
     const [c, r] = key.split("_").map(Number);
     group.userData.center = new THREE.Vector3(toX((c + 0.5) * meta.chunk), 20, toZ((r + 0.5) * meta.chunk));
@@ -763,7 +835,11 @@ let treeDistance = 3000;
 let treesOn = true;
 function updateTrees() {
   for (const g of treeGroups.values()) {
-    g.visible = treesOn && g.userData.center.distanceTo(camera.position) < treeDistance + meta.chunk * 0.7;
+    const d = g.userData.center.distanceTo(camera.position);
+    g.visible = treesOn && d < treeDistance + meta.chunk * 0.7;
+    // Detailed models on chunks near the camera (distance to the chunk's nearest edge).
+    const near = d - meta.chunk * 0.7 < Q.nearTrees;
+    for (const m of g.children) m.visible = m.userData.near ? near : m.userData.far ? !near || Q.nearTrees === 0 : true;
   }
 }
 
@@ -904,6 +980,15 @@ $("show-water").onchange = (e) => (water.visible = e.target.checked);
 $("time").oninput = (e) => setTimeOfDay(+e.target.value);
 const setTreeDist = (v) => { treeDistance = v; $("treedist-label").textContent = `${(v / 1000).toFixed(2)} km`; updateTrees(); };
 $("tree-distance").oninput = (e) => setTreeDist(+e.target.value);
+// Graphics quality: most settings are fixed when the scene is built, so changing it reloads the page
+// (the plan is saved in localStorage, so nothing is lost). A ?quality= in the address wins.
+$("quality").value = QUALITY_KEY;
+$("quality").onchange = (e) => {
+  localStorage.setItem("darlings-quality", e.target.value);
+  const url = new URL(location.href);
+  url.searchParams.delete("quality");
+  location.href = url.toString();
+};
 
 // Hover readout: elevation and coordinates under the mouse.
 const raycaster = new THREE.Raycaster();
@@ -982,7 +1067,7 @@ renderer.domElement.addEventListener("wheel", (e) => {
 // Drive mode. Entering it leaves edit mode and the measure tool; the map panels hide while driving.
 for (const [key, v] of Object.entries(VEHICLES)) $("drive-vehicle").add(new Option(v.name, key));
 const drive = initDrive({
-  THREE, scene, camera, controls, renderer, $, W, H, toX, toZ, heightAt, waterLevel: meta.waterLevel,
+  THREE, scene, camera, controls, renderer, $, W, H, toX, toZ, heightAt: roadSys.surfaceAt, waterLevel: meta.waterLevel,
   existing: buildingData, roads: roadData,
   trees: { count: TREE_COUNT, u: treeU, v: treeV, hidden: () => treeHiddenMask },
   plannedFootprints: () => planner.footprints(),
@@ -1055,7 +1140,7 @@ function applyKeyMovement(dt) {
   camera.position.y += dy;
 }
 
-let lastLod = 0, lastFrame = 0;
+let lastLod = 0, lastFrame = 0, fpsFrames = 0, fpsSince = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - (lastFrame || now)) / 1000);
   lastFrame = now;
@@ -1069,13 +1154,44 @@ function frame(now) {
   if (!drive.active && camera.position.y < ground + 4) camera.position.y = ground + 4;
   if (now - lastLod > 200) { updateTerrainLOD(); updateTrees(); lastLod = now; }
   updateShadowCamera();
+  water.material.uniforms.time.value = now / 1000;
+  windTime.value = now / 1000;
+  if (grass) {
+    if (overlayTex.version !== overlayVersion) { overlayVersion = overlayTex.version; grass.refresh(); }
+    grass.update(camera);
+  }
   renderer.render(scene, camera);
+  fpsFrames++;
+  if (now - fpsSince > 1000) {
+    $("fps").textContent = `${Math.round((fpsFrames * 1000) / (now - fpsSince))} fps`;
+    fpsFrames = 0; fpsSince = now;
+  }
   requestAnimationFrame(frame);
 }
 
+// Grass near the camera on open ground (not on roads, water, or the planner's crops and ponds).
+let grass = null;
+if (Q.grass > 0) {
+  const gc = groundClasses(groundTex.image);
+  // Density by land class: water, wetland, built/yard, road, treed, steep, farm (flat, gentle, moderate).
+  const CLASS_DENSITY = [0, 0.9, 0.75, 0, 0.12, 0.35, 1, 1, 1];
+  const areaIdx = (k) => areaKeys.indexOf(k) + 1;
+  const PAINT_DENSITY = { [areaIdx("farmland")]: 0.35, [areaIdx("garden")]: 0.25, [areaIdx("pond")]: 0 };
+  const allowAt = (u, v) => {
+    if (heightAt(u, v) < meta.waterLevel + 0.25 || roadSys.onRoad(u, v)) return 0;
+    const pr = overlayData[Math.floor(v / OVERLAY_CELL) * overlayCols + Math.floor(u / OVERLAY_CELL)];
+    if (pr >= 128) return PAINT_DENSITY[pr - 128] ?? 1; // cleared by the planner
+    const i = Math.min(gc.w - 1, Math.floor((u / W) * gc.w)), j = Math.min(gc.h - 1, Math.floor((v / H) * gc.h));
+    return CLASS_DENSITY[gc.cls[j * gc.w + i]] ?? 0;
+  };
+  grass = makeGrass({ radius: Q.grass, density: Q.grassDensity, W, H, heightAt, toX, toZ, allowAt, overviewImage: overviewTex.image, windTime });
+  scene.add(grass.mesh);
+}
+let overlayVersion = overlayTex.version;
+
 // Exposed for debugging from the browser console.
-window.viewer = { THREE, camera, controls, scene, islandCentre, buildingData, toX, toZ, measure, planner, drive,
-  trees: { u: treeU, v: treeV, onRoads: roadTreeCount, hidden: () => treeHiddenMask }, roads: roadData };
+window.viewer = { THREE, heightAt, camera, controls, scene, islandCentre, buildingData, toX, toZ, measure, planner, drive,
+  trees: { u: treeU, v: treeV, onRoads: roadTreeCount, hidden: () => treeHiddenMask }, roads: roadData, roadSys, grass };
 
 setTimeOfDay(15);
 setTreeDist(3000);

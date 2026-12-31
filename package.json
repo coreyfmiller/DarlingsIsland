@@ -5,8 +5,8 @@
   "description": "3D map of Darlings Island, New Brunswick, built from open LiDAR, aerial photos and building footprints",
   "type": "commonjs",
   "scripts": {
-    "fetch": "node scripts/fetch-elevation.mjs && node scripts/fetch-imagery.mjs && node scripts/fetch-buildings.mjs && node scripts/fetch-water.mjs",
-    "build": "node --max-old-space-size=4096 scripts/build.mjs && node --max-old-space-size=4096 scripts/farmland.mjs && node --max-old-space-size=4096 scripts/parcels.mjs && node scripts/roads.mjs",
+    "fetch": "node scripts/fetch-elevation.mjs && node scripts/fetch-imagery.mjs && node scripts/fetch-imagery.mjs --hd && node scripts/fetch-buildings.mjs && node scripts/fetch-water.mjs && node scripts/fetch-textures.mjs",
+    "build": "node --max-old-space-size=4096 scripts/build.mjs && node --max-old-space-size=4096 scripts/farmland.mjs && node --max-old-space-size=4096 scripts/parcels.mjs && node scripts/roads.mjs && node --max-old-space-size=4096 scripts/groundinfo.mjs",
     "start": "http-server public -p 8080 -c-1",
     "screenshot": "node scripts/screenshot.mjs"
   },
