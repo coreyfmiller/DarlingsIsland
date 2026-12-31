@@ -11,9 +11,11 @@
 // chase camera. Game controller (standard layout): RT accelerate, LT brake / reverse, left stick
 // steer, right stick look, A handbrake, Y camera, X reset, View / Back exit.
 
+import { buildPickup } from "./truck.js";
+
 export const VEHICLES = {
   pickup:  { name: "Pickup truck", len: 5.6, wid: 2.0, wheelbase: 3.5, track: 1.85, wheelR: 0.42, clearance: 0.25,
-             road: 100, offroad: 50, accel: 4.5, brake: 8, climb: 0.7, colour: 0x8a1c1c },
+             road: 100, offroad: 50, accel: 4.5, brake: 8, climb: 0.7, colour: 0x7a1218 },
   atv:     { name: "ATV / quad", len: 2.1, wid: 1.2, wheelbase: 1.3, track: 1.15, wheelR: 0.3, clearance: 0.25,
              road: 70, offroad: 55, accel: 5.0, brake: 8, climb: 1.0, colour: 0x2f5d2a },
   tractor: { name: "Farm tractor", len: 4.2, wid: 2.2, wheelbase: 2.5, track: 1.9, wheelR: 0.8, clearance: 0.4,
@@ -33,7 +35,7 @@ export function initDrive(ctx) {
   let camMode = "chase";
   let camDist = 12, lookYaw = 0, lookPitch = 0, lastLook = 0;
   let message = "", messageUntil = 0;
-  let vehicle = null, wheels = [];
+  let vehicle = null, wheels = [], model = null;
   const keys = new Set();
   let savedNear = camera.near, savedFar = camera.far;
 
@@ -164,6 +166,13 @@ export function initDrive(ctx) {
 
   function buildVehicle(key) {
     const s = VEHICLES[key];
+    model = null;
+    if (key === "pickup") {
+      // Detailed model (truck.js).
+      model = buildPickup({ colour: s.colour });
+      wheels = model.wheels;
+      return model.group;
+    }
     const g = new THREE.Group();
     const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
     const body = mat(s.colour), dark = mat(0x1b1f24), metal = mat(0x8a8f94), tyre = mat(0x161616);
@@ -247,7 +256,7 @@ export function initDrive(ctx) {
     vehicle.visible = true;
     controls.enabled = false;
     savedNear = camera.near; savedFar = camera.far;
-    camera.near = 0.3; camera.updateProjectionMatrix(); // see things close to the vehicle; far stays (sky dome)
+    camera.near = 0.1; camera.updateProjectionMatrix(); // see things close to the vehicle; far stays (sky dome)
     document.body.classList.add("driving");
     $("drive-hud").hidden = false;
     flash(`${spec.name}. W to drive, Esc to exit.`, 4000);
@@ -458,6 +467,11 @@ export function initDrive(ctx) {
       w.wheel.rotation.z -= (car.speed * dt) / w.r;
       if (w.isFront) w.pivot.rotation.y = -car.steer * lock;
     }
+    if (model) {
+      model.setSteer(car.steer);
+      const braking = handbrake || (brake > 0 && car.speed > 0.3) || (throttle > 0 && car.speed < -0.3);
+      model.setLights({ brake: braking, reverse: car.speed < -0.2 });
+    }
 
     // Keep the map's systems (terrain detail, trees, shadows) centred on the vehicle.
     controls.target.set(toX(car.u), car.y, toZ(car.v));
@@ -471,6 +485,7 @@ export function initDrive(ctx) {
   const camPos = new THREE.Vector3(), lookAt = new THREE.Vector3();
   function placeCamera(blend) {
     vehicle.traverse((o) => { if (o.userData.cab) o.visible = camMode !== "driver"; });
+    if (model) model.setDriverView(camMode === "driver");
     const p = new THREE.Vector3(toX(car.u), car.y, toZ(car.v));
     // Look-around eases back behind the vehicle 2.5 s after the last drag.
     if (!dragFrom && performance.now() - lastLook > 2500) { lookYaw *= 0.93; lookPitch *= 0.93; }
@@ -484,8 +499,8 @@ export function initDrive(ctx) {
       lookAt.set(p.x, p.y + 1.3, p.z);
       camera.lookAt(lookAt);
     } else if (camMode === "driver") {
-      const eye = spec === VEHICLES.atv ? 1.6 : spec === VEHICLES.tractor ? 2.4 : 1.75;
-      const back = spec === VEHICLES.pickup ? 0.25 : spec === VEHICLES.tractor ? -0.7 : -0.1;
+      const eye = spec === VEHICLES.atv ? 1.6 : spec === VEHICLES.tractor ? 2.4 : 1.82;
+      const back = spec === VEHICLES.pickup ? 0.05 : spec === VEHICLES.tractor ? -0.7 : -0.1;
       const off = new THREE.Vector3(back, eye, spec === VEHICLES.atv ? 0 : -0.4).applyQuaternion(vehicle.quaternion);
       camera.position.copy(p).add(off);
       const dir = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
