@@ -97,9 +97,12 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
     detailAvg: { value: detail?.avg ?? DETAIL.map(() => new THREE.Color(0.5, 0.5, 0.5)) },
     detailTile: { value: DETAIL.map((d) => 1 / d.tile) },
     waterLevel: { value: waterLevel },
+    marshGreen: { value: 1 }, // 1 = recolour mapped wetland in summer greens, 0 = raw photo
   };
   const useDetail = !!detail && quality.detail;
-  return function patch(material) {
+  patch.uniforms = uniforms;
+  return patch;
+  function patch(material) {
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = "varying vec3 vWorld;\nvarying vec3 vWorldN;\n" + shader.vertexShader.replace(
@@ -115,6 +118,7 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
         uniform sampler2D groundTex;
         uniform vec2 groundRes;
         uniform float waterLevel;
+        uniform float marshGreen;
         #ifdef USE_DETAIL
         uniform highp sampler2DArray detailCol;
         uniform highp sampler2DArray detailNrm;
@@ -157,6 +161,29 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
           // Colour grade: a little more saturation and warmth than the raw photo.
           float luma = dot(photo, vec3(0.299, 0.587, 0.114));
           photo = mix(vec3(luma), photo, 1.18) * vec3(1.03, 1.02, 0.96);
+          // Marsh: the photos were taken in spring flood, so mapped wetland shows as brown dead grass,
+          // bare shrubs and grey flood water. Recolour it in summer greens, keeping the photo's light
+          // and dark pattern (bright shrubs -> light green, dark wet ground -> deep green). Five taps
+          // of the land class soften the edge of the wetland outline.
+          if (marshGreen > 0.0) {
+            float wetW = 0.0;
+            for (int k = 0; k < 5; k++) {
+              ivec2 o = k == 0 ? ivec2(0) : k == 1 ? ivec2(2, 0) : k == 2 ? ivec2(-2, 0) : k == 3 ? ivec2(0, 2) : ivec2(0, -2);
+              int rk = int(texelFetch(groundTex, clamp(gPix + o, ivec2(0), ivec2(groundRes) - 1), 0).r * 255.0 + 0.5);
+              wetW += (rk - (rk / 16) * 16) == ${CLASS.WET} ? 0.2 : 0.0;
+            }
+            if (wetW > 0.0) {
+              float t = smoothstep(0.015, 0.22, luma);
+              float n = gNoise(vWorld.xz * 0.045) * 0.6 + gNoise(vWorld.xz * 0.21) * 0.4;
+              vec3 deep = mix(vec3(0.030, 0.052, 0.014), vec3(0.042, 0.060, 0.012), n);
+              vec3 light = mix(vec3(0.150, 0.215, 0.045), vec3(0.205, 0.235, 0.060), n);
+              vec3 marsh = mix(deep, light, t);
+              // Already-green pixels keep more of the photo.
+              float green = smoothstep(0.0, 0.03, photo.g - max(photo.r, photo.b));
+              photo = mix(photo, marsh, wetW * marshGreen * (1.0 - 0.6 * green));
+              luma = dot(photo, vec3(0.299, 0.587, 0.114));
+            }
+          }
           diffuseColor.rgb = photo;
 
           #ifdef USE_DETAIL
@@ -276,7 +303,7 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
     };
     material.customProgramCacheKey = () => `terrain-${useDetail}`;
     return material;
-  };
+  }
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -357,10 +384,18 @@ export async function makeWater({ W, H, waterLevel, groundTex, sunDir, quality, 
         // River water is dark and tea-tinted; the raw reflection reads too milky against a pale sky.
         outgoingLight *= vec3(0.62, 0.70, 0.74);
         outgoingLight = mix(outgoingLight, outgoingLight * 0.75 + vec3(0.05, 0.065, 0.045), shallow * 0.55);
-        float wave = 0.5 + 0.5 * sin(time * 1.2 - shore * 1.6 + noise.x * 3.0);
-        float foam = (1.0 - smoothstep(0.3, 1.8, shore)) * smoothstep(0.6, 0.95, wave + noise.y * 0.4) * normalLevel;
-        outgoingLight = mix(outgoingLight, vec3(0.7, 0.74, 0.72), foam * 0.3);
+        // A little steady foam right at the shoreline (no pulsing).
+        float foam = (1.0 - smoothstep(0.3, 1.5, shore)) * smoothstep(0.55, 0.9, noise.y * 0.5 + 0.5) * normalLevel;
+        outgoingLight = mix(outgoingLight, vec3(0.7, 0.74, 0.72), foam * 0.2);
       }`);
+  // The two large-scale ripple layers in three.js's Water drift at tens of metres a second at this
+  // map's scale, which shows as a bright haze sweeping across the river every few seconds. Slow them
+  // right down; the small ripples keep their speed.
+  const fs0 = water.material.fragmentShader;
+  water.material.fragmentShader = fs0
+    .replace("+ time * vec2( 1.0 / 101.0, 1.0 / 97.0 )", "+ time * 0.03 * vec2( 1.0 / 101.0, 1.0 / 97.0 )")
+    .replace("- time * vec2( 1.0 / 109.0, - 1.0 / 113.0 )", "- time * 0.1 * vec2( 1.0 / 109.0, - 1.0 / 113.0 )");
+  if (water.material.fragmentShader === fs0) console.warn("water: ripple layers not found (three.js Water changed?)");
   water.material.needsUpdate = true;
   // Reflections are the costly part: render them every Nth frame on lower settings.
   const render = water.onBeforeRender;

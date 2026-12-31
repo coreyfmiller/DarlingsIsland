@@ -40,6 +40,19 @@ function heightAt(u, v) {
   const i = Math.floor(x), j = Math.floor(y), tx = x - i, ty = y - j;
   return (gridH(i, j) * (1 - tx) + gridH(i + 1, j) * tx) * (1 - ty) + (gridH(i, j + 1) * (1 - tx) + gridH(i + 1, j + 1) * tx) * ty;
 }
+// Height of a coarser terrain level's mesh (level 1 or 2 of LODS below), matching its triangles,
+// so road ribbons can sit exactly on the far terrain.
+const LOD_STRIDES = [1, 5, 25];
+function coarseHeightAt(u, v, level) {
+  const st = LOD_STRIDES[level], n = (TC - 1) / st;
+  const x = Math.min(Math.max(u / (TSTEP * st), 0), n - 0.001), y = Math.min(Math.max(v / (TSTEP * st), 0), (TR - 1) / st - 0.001);
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
+  const g = (a, b) => gridH(a * st, b * st);
+  // Each cell is split along the diagonal from (i+1, j) to (i, j+1), as in buildChunkGeometry.
+  if (fx + fy <= 1) { const A = g(i, j); return A + fx * (g(i + 1, j) - A) + fy * (g(i, j + 1) - A); }
+  const E = g(i + 1, j + 1);
+  return E + (1 - fx) * (g(i, j + 1) - E) + (1 - fy) * (g(i + 1, j) - E);
+}
 const toX = (u) => u - W / 2;
 const toZ = (v) => v - H / 2;
 
@@ -318,7 +331,7 @@ function disposeNear(ch) {
   ch.hd = undefined;
 }
 
-let roadSys = null; // road surfaces (roads.js), shown on full-detail chunks
+let roadSys = null; // road surfaces (roads.js), one version per terrain level
 function updateTerrainLOD() {
   for (const ch of chunks) {
     const d = ch.box.distanceToPoint(camera.position);
@@ -328,7 +341,7 @@ function updateTerrainLOD() {
     if (ch.meshes[0] && !ch.loading && ch.hd !== ch.wantHD) loadNearPhoto(ch);
     let show = want;
     while (show < 2 && !ensureLevel(ch, show)) show++;
-    roadSys?.setChunkVisible(ch.c, ch.r, show === 0);
+    roadSys?.setChunkVisible(ch.c, ch.r, show);
     if (show !== ch.current) {
       ch.meshes.forEach((m, i) => m && (m.visible = i === show));
       ch.current = show;
@@ -374,10 +387,15 @@ const roadData = await fetch("data/roads.json").then((r) => (r.ok ? r.json() : [
 // Driveways and lanes mapped in OpenStreetMap: drawn as narrow gravel roads, kept clear of grass
 // and trees, and drivable like roads.
 for (const d of await fetch("data/driveways.json").then((r) => (r.ok ? r.json() : [])).catch(() => [])) {
-  roadData.push({ name: d.kind, speed: null, lanes: 1, paved: d.paved, driveway: true, pts: d.pts });
+  roadData.push({ name: d.kind, speed: null, lanes: 1, paved: d.paved, driveway: true, bridge: d.bridge, pts: d.pts });
 }
 setStep("Paving roads");
-roadSys = await makeRoads({ roads: roadData, heightAt, toX, toZ, chunkSize: meta.chunk, W, H, maxAniso: Math.min(maxAniso, Q.aniso) });
+// The old covered bridge (fitted to the LiDAR by scripts/roads.mjs; optional).
+const bridgeData = await fetch("data/bridges.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+roadSys = await makeRoads({
+  roads: roadData, heightAt, coarseHeightAt, toX, toZ, chunkSize: meta.chunk, W, H, waterLevel: meta.waterLevel,
+  covered: bridgeData.covered ?? [], maxAniso: Math.min(maxAniso, Q.aniso),
+});
 scene.add(roadSys.group);
 
 function distToRing(u, v, ring) {
@@ -1015,6 +1033,13 @@ $("show-trees").onchange = (e) => { treesOn = e.target.checked; updateTrees(); }
 $("show-buildings").onchange = (e) => (buildings.visible = e.target.checked);
 $("show-shadows").onchange = (e) => (sun.castShadow = e.target.checked);
 $("show-water").onchange = (e) => (water.visible = e.target.checked);
+// Green marsh (gfx.js terrain shader), remembered between visits.
+$("show-marsh").checked = localStorage.getItem("darlings-marsh") !== "0";
+patchTerrain.uniforms.marshGreen.value = $("show-marsh").checked ? 1 : 0;
+$("show-marsh").onchange = (e) => {
+  patchTerrain.uniforms.marshGreen.value = e.target.checked ? 1 : 0;
+  localStorage.setItem("darlings-marsh", e.target.checked ? "1" : "0");
+};
 $("time").oninput = (e) => setTimeOfDay(+e.target.value);
 $("date").oninput = (e) => setSunDay(+e.target.value);
 // Flood level: raises the river surface to see what goes under water. Only the picture changes; drive

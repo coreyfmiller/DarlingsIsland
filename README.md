@@ -160,7 +160,7 @@ estimate (`scripts/farmland.mjs`). Property lines are for reference and are not 
 |---|---|---|
 | Terrain | NRCan HRDEM Mosaic 1 m, bare-earth model (DTM) | LiDAR, heights above sea level (CGVD2013). Mesh uses 2 m spacing near the camera. |
 | Ground colour | GeoNB aerial photo basemap | About 0.5 m per pixel. Taken in early spring, so grass is brown. |
-| Buildings | GeoNB building footprints (LiDAR-derived, 2018) | Heights and roof shape (gable, hip, flat) estimated from the LiDAR surface model, ignoring trees over the roof, capped at GeoNB's building top and by size (under 40 m²: one storey). Windows are not drawn on these buildings because their use (house, barn, shed) isn't known. Click a building for its ID and location, and flag wrong ones. Roof colour sampled from the photos. Wall colours are not known, so they are assigned from a palette. |
+| Buildings | GeoNB building footprints (LiDAR-derived, 2018) | Heights and roof shape (gable, hip, flat) estimated from the LiDAR surface model, ignoring trees over the roof, capped at GeoNB's building top and by size (under 40 mï¿½: one storey). Windows are not drawn on these buildings because their use (house, barn, shed) isn't known. Click a building for its ID and location, and flag wrong ones. Roof colour sampled from the photos. Wall colours are not known, so they are assigned from a palette. |
 | Trees | LiDAR canopy height (surface model minus terrain) | One tree per canopy peak over 3 m. Conifer or hardwood is guessed from photo colour (leaf-off photos: green means conifer). Tree shapes are generic. |
 | Water | GeoNB hydrographic network water bodies | River surface drawn at the LiDAR water level (about 0.45 m). |
 | Property lines | Service New Brunswick parcels (GeoNB) | 1,709 parcels in the map, 277 on the island. |
@@ -174,12 +174,23 @@ The frame rate shows next to it. You can also open `http://localhost:8080/?quali
 - Sky and light: physical sky model; the same sky lights everything, so colour follows the time of day.
 - Roads: real paved surfaces from the NB Road Network: asphalt with yellow dashed centre lines and
   white edge lines on through roads (60 km/h and up, routes), plain asphalt on side streets, gravel
-  shoulders, and packed gravel for unpaved roads. The road strips appear within about 1 km of the camera.
+  shoulders, and packed gravel for unpaved roads. The road strips are drawn at every distance, with
+  simpler versions far away (painted lines fade out past about 900 m).
+- Causeway: the NB Road Network line along the raised causeway at the start of Darlings Island Road
+  follows an older alignment, up to 20 m west of the road. `scripts/roads.mjs` moves it onto the
+  crest of the embankment found in the LiDAR, which matches the aerial photo.
+- Bridges: the Darlings Island Bridge (the one bridge in the road data) gets a level concrete deck
+  between its banks, with barriers and piers, and you can drive over it. The old covered bridge beside
+  it isn't in any of the data; its size and position are fitted to its roof in the LiDAR
+  (`public/data/bridges.json`). The wall and roof colours are a guess.
+- Green marsh (on by default, checkbox in the panel): the aerial photos were taken in spring flood,
+  so mapped wetland shows as brown dead grass and grey flood water. It is recoloured in summer greens,
+  keeping the photo's light and dark pattern.
 - Ground: close up, the photo is mixed with detail textures (grass, meadow, forest floor, dirt,
   gravel, rock) chosen from the land class, plus shading from the terrain.
 - Grass: blades near the camera on open ground, coloured from the photo, moving in the wind.
 - Trees: layered spruce/fir and leafy hardwoods near the camera, simpler shapes further out, gentle sway.
-- Houses: siding, shingles and windows. Water: reflections, waves, lighter shallows.
+- Houses: siding, shingles and windows. Water: reflections, slow ripples, lighter shallows.
 - Low turns off detail textures, grass and HD photos. Ultra draws grass and detailed trees further out.
 
 ## Rebuilding the data

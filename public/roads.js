@@ -1,18 +1,27 @@
 // Road surfaces: a ribbon draped on the terrain along each NB Road Network centreline, drawn with
 // asphalt (or gravel) texture, gravel shoulders and painted lines. The ribbons are bucketed by
-// terrain chunk and only shown where the terrain is at full detail; further out the aerial photo
-// shows the roads well enough.
+// terrain chunk, with one version per terrain level of detail (heights taken from that level's
+// coarser mesh so the road sits on it), so roads show at every distance. Bridges get a level deck
+// (bridges.js).
 import * as THREE from "three";
+import { makeDecks, makeBridgeMeshes } from "./bridges.js";
 
 const LANE = 3.3;        // lane width, m
 const SHOULDER = 1.3;    // gravel shoulder beyond the pavement, m
-const STEP = 2;          // resample spacing along the road (matches the 2 m terrain grid)
 const LIFT = 0.1;        // road surface above the terrain, m
+// Per terrain level of detail: resample spacing along the road (m), extra lift above that level's
+// coarser terrain (m), and whether driveways are drawn.
+const LEVELS = [
+  { step: 2, lift: 0, driveways: true },
+  { step: 6, lift: 0.25, driveways: true },
+  { step: 12, lift: 0.6, driveways: false },
+];
 
 // Road kind from the name and speed limit. Names with any 60+ km/h segment count as through roads.
 function classify(roads) {
   const fast = new Set(roads.filter((r) => r.speed >= 60 || /^Route /.test(r.name ?? "")).map((r) => r.name));
   return roads.map((r) => {
+    if (r.bridge && !r.driveway) return { ...r, markings: r.paved ? 1 : 0, halfWidth: Math.max(3.3, (r.lanes * LANE) / 2), shoulder: 0.4, rank: 2 };
     if (r.driveway) return { ...r, markings: 0, halfWidth: r.paved ? 1.8 : 1.6, shoulder: 0.4, rank: -1 };
     const divided = /bound$/.test(r.name ?? "");
     const major = divided || (r.name && fast.has(r.name));
@@ -25,7 +34,7 @@ function classify(roads) {
 }
 
 // Resamples a polyline at about STEP metres, returning points with cumulative distance.
-function resample(pts) {
+function resample(pts, STEP) {
   const out = [{ u: pts[0][0], v: pts[0][1], s: 0 }];
   let s = 0;
   for (let i = 1; i < pts.length; i++) {
@@ -42,7 +51,8 @@ function resample(pts) {
   return out;
 }
 
-export async function makeRoads({ roads, heightAt, toX, toZ, chunkSize, W, H, maxAniso = 8 }) {
+// coarseHeightAt(u, v, level) is the height of that level's terrain mesh (level 0 = heightAt).
+export async function makeRoads({ roads, heightAt, coarseHeightAt, toX, toZ, chunkSize, W, H, waterLevel, covered = [], maxAniso = 8 }) {
   // Height of the road surface above the terrain on a 2 m grid (cm), so vehicles ride on it.
   const GC = 2, gw = Math.ceil(W / GC), gh = Math.ceil(H / GC);
   const liftGrid = new Uint8Array(gw * gh);
@@ -62,23 +72,27 @@ export async function makeRoads({ roads, heightAt, toX, toZ, chunkSize, W, H, ma
     tex("asphalt_color", true), tex("asphalt_normal", false), tex("gravel_color", true), tex("gravel_normal", false),
   ]);
 
-  // Per chunk: arrays of vertex data.
+  // Per level and chunk: arrays of vertex data.
   const buckets = new Map();
-  const bucket = (u, v) => {
-    const key = `${Math.floor(u / chunkSize)}_${Math.floor(v / chunkSize)}`;
+  const bucket = (level, u, v) => {
+    const key = `${level}:${Math.floor(u / chunkSize)}_${Math.floor(v / chunkSize)}`;
     if (!buckets.has(key)) buckets.set(key, { pos: [], uv: [], info: [], idx: [] });
     return buckets.get(key);
   };
 
   const list = classify(roads);
-  list.forEach((r, ri) => {
-    if (r.pts.length < 2) return;
-    const P = resample(r.pts);
+  const { decks, deckAt } = makeDecks(list.filter((r) => r.bridge), heightAt);
+  const emit = (r, ri, level) => {
+    const L = LEVELS[level];
+    // The covered bridge's own plank floor is its surface.
+    if (r.pts.length < 2 || (r.driveway && !L.driveways) || r.bridge === "covered") return;
+    const P = resample(r.pts, L.step);
     if (P.length < 2) return;
+    const ground = level === 0 ? heightAt : (u, v) => coarseHeightAt(u, v, level);
     const hw = r.halfWidth, sh = r.shoulder;
     // Cross-section offsets (m from the centreline). The outer edge sinks into the ground so the
-    // shoulder meets the terrain without a visible lip.
-    const offs = [-hw - sh, -hw, -hw * 0.5, 0, hw * 0.5, hw, hw + sh];
+    // shoulder meets the terrain without a visible lip. Far levels need fewer points across.
+    const offs = level === 0 ? [-hw - sh, -hw, -hw * 0.5, 0, hw * 0.5, hw, hw + sh] : [-hw - sh, -hw, hw, hw + sh];
     const lift = LIFT + r.rank * 0.025 + (ri % 7) * 0.002; // busier roads draw over side roads
     // Unit normals (to the left of travel) at each point, mitred at the joins.
     const nrm = P.map((p, i) => {
@@ -88,16 +102,17 @@ export async function makeRoads({ roads, heightAt, toX, toZ, chunkSize, W, H, ma
     });
     // Emit quads segment by segment into the chunk of the segment's midpoint.
     const liftCm = Math.round(lift * 100);
-    P.forEach((p, i) => { for (let o = -hw; o <= hw; o += 1) markLift(p.u + nrm[i][0] * o, p.v + nrm[i][1] * o, liftCm); });
+    if (level === 0) P.forEach((p, i) => { for (let o = -hw; o <= hw; o += 1) markLift(p.u + nrm[i][0] * o, p.v + nrm[i][1] * o, liftCm); });
     for (let i = 0; i < P.length - 1; i++) {
       const p0 = P[i], p1 = P[i + 1];
-      const B = bucket((p0.u + p1.u) / 2, (p0.v + p1.v) / 2);
+      const B = bucket(level, (p0.u + p1.u) / 2, (p0.v + p1.v) / 2);
       const base = B.pos.length / 3;
       for (const [p, n] of [[p0, nrm[i]], [p1, nrm[i + 1]]]) {
         for (const o of offs) {
           const u = p.u + n[0] * o, v = p.v + n[1] * o;
           const edge = Math.abs(o) > hw + 0.01;
-                    const h = heightAt(u, v) + (edge ? -0.04 : lift);
+          const deck = deckAt(u, v);
+          const h = deck > -Infinity ? Math.max(deck, ground(u, v)) + lift : ground(u, v) + (edge ? (level === 0 ? -0.04 : L.lift - 0.05) : lift + L.lift);
           B.pos.push(toX(u), h, toZ(v));
           B.uv.push(o, p.s);
           B.info.push(hw, sh, r.markings, r.paved ? 1 : 0);
@@ -109,7 +124,8 @@ export async function makeRoads({ roads, heightAt, toX, toZ, chunkSize, W, H, ma
         B.idx.push(a, b, c, b, d, c);
       }
     }
-  });
+  };
+  list.forEach((r, ri) => { for (let level = 0; level < LEVELS.length; level++) emit(r, ri, level); });
 
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 });
   const uniforms = {
@@ -180,7 +196,8 @@ export async function makeRoads({ roads, heightAt, toX, toZ, chunkSize, W, H, ma
             vec3 cc = marks < 1.5 ? vec3(0.85, 0.62, 0.08) : vec3(0.86, 0.86, 0.84);
             paint += cc * centre; rPaint += centre;
           }
-          rPaint = clamp(rPaint, 0.0, 1.0) * wear;
+          // Thin lines alias far away; fade them out with distance.
+          rPaint = clamp(rPaint, 0.0, 1.0) * wear * (1.0 - smoothstep(350.0, 900.0, length(vWorld - cameraPosition)));
           col = mix(col, paint / max(rPaint, 0.001) * wear, rPaint);
         } else {
           // Gravel road: packed fines with loose stone at the edges and the crown between tracks.
@@ -202,7 +219,7 @@ export async function makeRoads({ roads, heightAt, toX, toZ, chunkSize, W, H, ma
       roughnessFactor = mix(roughnessFactor, 0.6, rPaint);`)
       .replace("void main() {", "bool paved_sel(float paved, float sh) { return paved > 0.5 && sh < 0.5; }\nvoid main() {");
   };
-  material.customProgramCacheKey = () => "roads-v2";
+  material.customProgramCacheKey = () => "roads-v3";
 
   const meshes = new Map();
   for (const [key, B] of buckets) {
@@ -222,21 +239,25 @@ export async function makeRoads({ roads, heightAt, toX, toZ, chunkSize, W, H, ma
   const group = new THREE.Group();
   group.name = "roads";
   for (const m of meshes.values()) group.add(m);
+  const bridges = makeBridgeMeshes({ decks, covered, heightAt, toX, toZ, waterLevel, lift: LIFT + 0.05 });
+  group.add(bridges);
 
-  // Shows the ribbons on chunks whose terrain is at full detail.
-  function setChunkVisible(c, r, on) {
-    const m = meshes.get(`${c}_${r}`);
-    if (m) m.visible = on;
+  // Shows a chunk's ribbons for the terrain level it is drawn at (null hides them).
+  function setChunkVisible(c, r, level) {
+    for (let l = 0; l < LEVELS.length; l++) {
+      const m = meshes.get(`${l}:${c}_${r}`);
+      if (m) m.visible = l === level;
+    }
   }
-  // Ground height including the road surface, for vehicles.
+  // Ground height including the road surface and bridge decks, for vehicles.
   const surfaceAt = (u, v) => {
     const i = Math.floor(u / GC), j = Math.floor(v / GC);
     const l = i >= 0 && j >= 0 && i < gw && j < gh ? liftGrid[j * gw + i] : 0;
-    return heightAt(u, v) + l / 100;
+    return Math.max(heightAt(u, v) + l / 100, deckAt(u, v) + LIFT + 0.05);
   };
   const onRoad = (u, v) => {
     const i = Math.floor(u / GC), j = Math.floor(v / GC);
     return i >= 0 && j >= 0 && i < gw && j < gh && liftGrid[j * gw + i] > 0;
   };
-  return { group, setChunkVisible, surfaceAt, onRoad, count: meshes.size, list };
+  return { group, setChunkVisible, surfaceAt, onRoad, deckAt, bridges, count: meshes.size, list };
 }

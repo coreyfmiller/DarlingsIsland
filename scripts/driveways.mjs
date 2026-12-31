@@ -1,5 +1,6 @@
 // Driveways from OpenStreetMap (highway=service: driveways and other service roads), which the NB
-// Road Network doesn't include. Writes public/data/driveways.json: [{ paved, pts: [[u, v], ...] }].
+// Road Network doesn't include. Writes public/data/driveways.json: [{ paved, kind, bridge (true, or
+// "covered" for a covered bridge; only on bridges), pts: [[u, v], ...] }].
 // OSM data is © OpenStreetMap contributors, Open Database Licence (credited in the viewer and README).
 import fs from "node:fs";
 import path from "node:path";
@@ -25,6 +26,7 @@ for (const way of osm.elements) {
   out.push({
     paved: PAVED.has(way.tags.surface),
     kind: way.tags.service === "driveway" ? "Driveway" : "Lane",
+    ...(way.tags.bridge && way.tags.bridge !== "no" ? { bridge: way.tags.bridge === "covered" ? "covered" : true } : {}),
     pts: way.geometry.map((p) => toLocal(toNB.forward([p.lon, p.lat]))).map(([u, v]) => [+u.toFixed(1), +v.toFixed(1)]),
   });
 }
