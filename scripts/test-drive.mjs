@@ -68,13 +68,19 @@ await page.keyboard.press("m");
 console.log("M didn't start measuring:", !(await page.evaluate(() => window.viewer.measure.active)));
 
 // Building collision: teleport 12 m from an existing house, facing it, and drive at it.
-const b = await page.evaluate(() => {
+// The first gable house from the middle of the list with clear ground 14 m in front of it.
+const { b, hb, start, free } = await page.evaluate(() => {
   const list = window.viewer.buildingData.filter((x) => x.type === "gable");
-  return list[Math.floor(list.length / 2)];
+  let pick = null;
+  for (let k = 0; k < list.length && !pick; k++) {
+    const b = list[(Math.floor(list.length / 2) + k) % list.length];
+    const hb = Math.atan2(b.axis[0], -b.axis[1]); // face across the house's long side
+    const start = [b.center[0] - Math.cos(hb) * (b.halfWid + 14), b.center[1] - Math.sin(hb) * (b.halfWid + 14)];
+    const free = window.viewer.drive.blockedAt(start[0], start[1], hb);
+    if (!free || k === list.length - 1) pick = { b, hb, start, free };
+  }
+  return pick;
 });
-const hb = Math.atan2(b.axis[0], -b.axis[1]); // face across the house's long side
-const start = [b.center[0] - Math.cos(hb) * (b.halfWid + 14), b.center[1] - Math.sin(hb) * (b.halfWid + 14)];
-const free = await page.evaluate((u, v, h) => window.viewer.drive.blockedAt(u, v, h), start[0], start[1], hb);
 await page.evaluate((u, v, h) => window.viewer.drive.teleport(u, v, h), start[0], start[1], hb);
 await page.$eval("#drive-trees", (e) => (e.checked = false));
 await hold("w", 4);

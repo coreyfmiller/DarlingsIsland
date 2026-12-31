@@ -13,6 +13,7 @@ const LIFT = 0.1;        // road surface above the terrain, m
 function classify(roads) {
   const fast = new Set(roads.filter((r) => r.speed >= 60 || /^Route /.test(r.name ?? "")).map((r) => r.name));
   return roads.map((r) => {
+    if (r.driveway) return { ...r, markings: 0, halfWidth: r.paved ? 1.8 : 1.6, shoulder: 0.4, rank: -1 };
     const divided = /bound$/.test(r.name ?? "");
     const major = divided || (r.name && fast.has(r.name));
     // markings: 0 none, 1 yellow dashed centre + white edges, 2 white dashed lane line + white edges
@@ -183,9 +184,9 @@ export async function makeRoads({ roads, heightAt, toX, toZ, chunkSize, W, H, ma
           col = mix(col, paint / max(rPaint, 0.001) * wear, rPaint);
         } else {
           // Gravel road: packed fines with loose stone at the edges and the crown between tracks.
-          vec3 fines = mix(vec3(0.36, 0.32, 0.26), vec3(0.45, 0.41, 0.34), rFbm(p * 0.4));
+          vec3 fines = mix(vec3(0.50, 0.45, 0.37), vec3(0.62, 0.56, 0.46), rFbm(p * 0.4));
           float track = smoothstep(0.45, 0.1, abs(a - 0.9));
-          col = mix(gravel * 0.9, fines, 0.55 + 0.3 * track);
+          col = mix(gravel * 1.15, fines, 0.55 + 0.3 * track);
           rPaint = 0.0;
         }
         col = mix(col, gravel * 0.85, rShoulder);
@@ -201,7 +202,7 @@ export async function makeRoads({ roads, heightAt, toX, toZ, chunkSize, W, H, ma
       roughnessFactor = mix(roughnessFactor, 0.6, rPaint);`)
       .replace("void main() {", "bool paved_sel(float paved, float sh) { return paved > 0.5 && sh < 0.5; }\nvoid main() {");
   };
-  material.customProgramCacheKey = () => "roads-v1";
+  material.customProgramCacheKey = () => "roads-v2";
 
   const meshes = new Map();
   for (const [key, B] of buckets) {

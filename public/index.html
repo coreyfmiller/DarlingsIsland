@@ -38,8 +38,21 @@
       <button id="pid-go">Go</button>
     </div>
     <div id="parcel-info" hidden></div>
+    <div id="building-info" hidden></div>
+    <div id="flag-list" hidden></div>
     <button id="measure-btn" class="wide" title="Shortcut: M">Measure distance</button>
     <div id="measure-info" hidden></div>
+    <div class="row sight-row">
+      <button id="sun-btn" title="Hours of direct sun at a spot, for gardens and solar">Sun hours</button>
+      <button id="sight-btn" title="What can be seen from a spot, and who could see it">Line of sight</button>
+      <button id="sight-clear" title="Remove the result">Clear</button>
+    </div>
+    <label class="sub">From <select id="sight-eye">
+      <option value="1.7">standing (1.7 m)</option>
+      <option value="5">a 2nd-floor window (5 m)</option>
+      <option value="10">a roof or tower (10 m)</option>
+    </select></label>
+    <div id="sight-info" hidden></div>
     <div class="drive-row">
       <button id="drive-btn" title="Drive from the middle of the view">Drive</button>
       <select id="drive-vehicle" title="Vehicle"></select>
@@ -47,8 +60,15 @@
     <label class="sub"><input type="checkbox" id="drive-trees" checked /> Trees block the vehicle</label>
 
     <label class="slider">Time of day <span id="time-label"></span>
-      <input type="range" id="time" min="5.5" max="20.5" step="0.25" value="15" />
+      <input type="range" id="time" min="4" max="20.5" step="0.25" value="15" />
     </label>
+    <label class="slider">Date <span id="date-label"></span>
+      <input type="range" id="date" min="1" max="365" step="1" value="196" />
+    </label>
+    <label class="slider">Flood level <span id="flood-label">normal</span>
+      <input type="range" id="flood" min="0.45" max="12" step="0.1" value="0.45" />
+    </label>
+    <div id="flood-info" class="sub" hidden></div>
     <label class="slider">Tree draw distance <span id="treedist-label"></span>
       <input type="range" id="tree-distance" min="500" max="8000" step="250" value="3000" />
     </label>
@@ -67,6 +87,7 @@
       Elevation: NRCan HRDEM (OGL-Canada).<br />
       Aerial photos, buildings: Government of New Brunswick (GeoNB).<br />
       Ground textures: ambientCG (CC0). Engine: three.js (MIT).<br />
+      Driveways: &copy; OpenStreetMap contributors (ODbL).<br />
       Property lines: Service New Brunswick. Not a legal survey.
     </div>
   </div>

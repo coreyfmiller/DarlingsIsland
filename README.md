@@ -39,6 +39,29 @@ edit mode, and dragging still moves the map.
 Accuracy depends on where you click: the elevation data is on a 1 m grid and the photos are about
 0.5 m per pixel. `node scripts/test-measure.mjs` checks the tool in headless Chrome.
 
+## Buildings: info and flagging wrong ones
+Click a building to see its GeoNB building ID, latitude/longitude, PID, floor area and the height the
+model gave it (outlined in blue). **Copy details** copies that as one line of text. **Flag as wrong**
+saves it with a short note (for example "1-storey shed"); flags are kept in the browser and listed
+under the building box, with **Copy all** and **Save file** to send them on.
+## Sun hours, line of sight, flood level
+- **Date** and **Time of day** set the sun. Times are sun time (12:00 = sun due south).
+- **Sun hours**, then click a spot: hours of direct sun on the chosen date, on Jun 21 and on Dec 21,
+  with a bar showing when through the day the spot is in sun. Trees, buildings and hills cast shade.
+  Trees count as solid all year, so winter shade under bare hardwoods is overstated.
+- **Line of sight**, then click a spot: ground within 1.5 km that can be seen from there turns
+  yellow. The **From** box sets the eye height (standing, 2nd-floor window, roof or tower). It works
+  both ways: someone standing on yellow ground could see the spot. Existing buildings and standing
+  trees block the view; trees cleared in the plan don't. Planned buildings are not counted yet.
+- **Flood level** raises the river and reports how much land and how many buildings are reached. It
+  only changes the picture; drive mode still uses the normal river level.
+## Firewood and printable lot maps
+The property box shows a rough firewood estimate for the lot (hardwood and softwood cords standing,
+and about how much the woods could give each year at half a cord per acre). In edit mode the trees
+removed by the plan are shown with their cords of wood. The method is in `public/wood.js`; treat the
+numbers as plus or minus half.
+**Printable map of this lot** opens a new tab with a straight-down map of the lot at 2400 px: lot
+line, plan, scale bar, north arrow and credits, with Print and Save image buttons.
 ## Drive mode
 
 Pick a vehicle (pickup truck, ATV / quad, farm tractor) and click **Drive**. You start at the middle
@@ -137,10 +160,11 @@ estimate (`scripts/farmland.mjs`). Property lines are for reference and are not 
 |---|---|---|
 | Terrain | NRCan HRDEM Mosaic 1 m, bare-earth model (DTM) | LiDAR, heights above sea level (CGVD2013). Mesh uses 2 m spacing near the camera. |
 | Ground colour | GeoNB aerial photo basemap | About 0.5 m per pixel. Taken in early spring, so grass is brown. |
-| Buildings | GeoNB building footprints (LiDAR-derived, 2018) | Heights and roof shape (gable, hip, flat) estimated from the LiDAR surface model. Roof colour sampled from the photos. Wall colours are not known, so they are assigned from a palette. |
+| Buildings | GeoNB building footprints (LiDAR-derived, 2018) | Heights and roof shape (gable, hip, flat) estimated from the LiDAR surface model, ignoring trees over the roof, capped at GeoNB's building top and by size (under 40 m²: one storey). Windows are not drawn on these buildings because their use (house, barn, shed) isn't known. Click a building for its ID and location, and flag wrong ones. Roof colour sampled from the photos. Wall colours are not known, so they are assigned from a palette. |
 | Trees | LiDAR canopy height (surface model minus terrain) | One tree per canopy peak over 3 m. Conifer or hardwood is guessed from photo colour (leaf-off photos: green means conifer). Tree shapes are generic. |
 | Water | GeoNB hydrographic network water bodies | River surface drawn at the LiDAR water level (about 0.45 m). |
 | Property lines | Service New Brunswick parcels (GeoNB) | 1,709 parcels in the map, 277 on the island. |
+| Driveways | OpenStreetMap (highway=service) | 238 mapped driveways and lanes (13 km), drawn as gravel unless tagged paved. Driveways nobody has mapped in OSM still show as grass. |
 
 ## Graphics
 
@@ -185,3 +209,4 @@ make the viewer slower.
   GeoNB's terms before publishing or using commercially.
 - Ground textures: ambientCG (ambientcg.com), CC0. Water normal map: three.js examples, MIT.
 - three.js: MIT licence.
+- Driveways: Â© OpenStreetMap contributors, Open Database Licence (openstreetmap.org/copyright).

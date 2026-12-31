@@ -10,6 +10,11 @@ import { QUALITY, pickQuality, loadDetailTextures, loadGroundInfo, makeTerrainPa
 import { makeRoads } from "./roads.js";
 import { makeGrass, groundClasses } from "./grass.js";
 import { coniferGeometry, hardwoodGeometry, treeMaterial } from "./trees.js";
+import { initBuildingInfo } from "./buildinginfo.js";
+import { solarPosition, sunTimes, dayLabel, fmtHours } from "./sun.js";
+import { initSightlines } from "./sightlines.js";
+import { SUSTAINABLE_CORDS_PER_ACRE } from "./wood.js";
+import { initPrintMap } from "./printmap.js";
 
 const QUALITY_KEY = pickQuality();
 const Q = QUALITY[QUALITY_KEY];
@@ -91,13 +96,12 @@ sun.shadow.camera.far = 6000;
 scene.add(sun, sun.target);
 const sunDir = new THREE.Vector3();
 
-// Approximate sun position for mid-July at the island's latitude, from local solar time in hours.
+// Sun position at the island's latitude for the chosen date (day of the year) and local solar time.
+let sunDay = 196; // July 15
+let sunHours = 15;
 function setTimeOfDay(hours) {
-  const lat = THREE.MathUtils.degToRad(meta.center.lat);
-  const dec = THREE.MathUtils.degToRad(21.5);
-  const ha = THREE.MathUtils.degToRad(15 * (hours - 12));
-  const el = Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha));
-  const az = Math.atan2(Math.sin(ha), Math.cos(ha) * Math.sin(lat) - Math.tan(dec) * Math.cos(lat)) + Math.PI;
+  sunHours = hours;
+  const { el, az } = solarPosition(meta.center.lat, sunDay, hours);
   const e = Math.max(el, 0.03);
   sunDir.set(Math.sin(az) * Math.cos(e), Math.sin(e), -Math.cos(az) * Math.cos(e)).normalize();
   // Warmer, dimmer light near sunrise and sunset.
@@ -112,8 +116,13 @@ function setTimeOfDay(hours) {
     water.material.uniforms.sunDirection.value.copy(sunDir);
     water.material.uniforms.sunColor.value.copy(sun.color).multiplyScalar(0.6 + 0.4 * k);
   }
-  const h = Math.floor(hours), m = Math.round((hours - h) * 60);
-  $("time-label").textContent = `${h}:${String(m).padStart(2, "0")}`;
+  $("time-label").textContent = fmtHours(hours) + (el < 0 ? " (sun down)" : "");
+}
+function setSunDay(day) {
+  sunDay = day;
+  const t = sunTimes(meta.center.lat, day);
+  $("date-label").textContent = `${dayLabel(day)} · sun ${fmtHours(t.rise)} to ${fmtHours(t.set)}`;
+  setTimeOfDay(sunHours);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -362,6 +371,11 @@ setStep("Building houses");
 const buildingData = await (await fetch("data/buildings.json")).json();
 // Road centrelines for drive mode (optional: older data folders don't have them).
 const roadData = await fetch("data/roads.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+// Driveways and lanes mapped in OpenStreetMap: drawn as narrow gravel roads, kept clear of grass
+// and trees, and drivable like roads.
+for (const d of await fetch("data/driveways.json").then((r) => (r.ok ? r.json() : [])).catch(() => [])) {
+  roadData.push({ name: d.kind, speed: null, lanes: 1, paved: d.paved, driveway: true, pts: d.pts });
+}
 setStep("Paving roads");
 roadSys = await makeRoads({ roads: roadData, heightAt, toX, toZ, chunkSize: meta.chunk, W, H, maxAniso: Math.min(maxAniso, Q.aniso) });
 scene.add(roadSys.group);
@@ -468,11 +482,16 @@ function buildingMaterial() {
   return m;
 }
 
+// Windows drawn on existing buildings. Off for now: every building got house windows, which made
+// barns and sheds look like apartment blocks. Planned buildings keep their own windows and doors.
+const EXISTING_WINDOWS = false;
 function buildBuildings(list) {
-  const pos = [], col = [], win = [];
+  const pos = [], col = [], win = [], owner = [];
+  let curOwner = -1; // index in the list of the building being built, per triangle (for clicks)
   const c = new THREE.Color();
   const tri = (a, b, d, colour, w) => {
     pos.push(...a, ...b, ...d);
+    owner.push(curOwner);
     for (let i = 0; i < 3; i++) col.push(colour.r, colour.g, colour.b);
     if (w) win.push(...w); else win.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
   };
@@ -480,6 +499,7 @@ function buildBuildings(list) {
   // wall's length and its bottom and top heights, from which the shader draws windows.
   const wallQuad = (a, b, d, e, colour, bottom, top) => {
     const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    if (!EXISTING_WINDOWS) { tri(a, b, d, colour); tri(a, d, e, colour); return; }
     const A = [0, len, bottom, top], B = [len, len, bottom, top];
     tri(a, b, d, colour, [...A, ...B, ...B]);
     tri(a, d, e, colour, [...A, ...B, ...A]);
@@ -619,6 +639,7 @@ function buildBuildings(list) {
   }
 
   for (const b of list) {
+    curOwner++;
     const wall = new THREE.Color(b.wall);
     const roof = c.setRGB(b.roof[0] / 255, b.roof[1] / 255, b.roof[2] / 255, THREE.SRGBColorSpace).clone().multiplyScalar(0.85);
     const base = b.ground - 0.6;
@@ -698,6 +719,7 @@ function buildBuildings(list) {
   const mesh = new THREE.Mesh(g, buildingMaterial());
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  mesh.userData.owner = new Int32Array(owner); // triangle -> index in the list
   return mesh;
 }
 const buildings = buildBuildings(buildingData);
@@ -721,6 +743,8 @@ const treeGroups = new Map();
 // instanced mesh and slot each tree lives in. treeMeshes keeps each mesh's original matrices.
 const TREE_COUNT = treeBytes.byteLength / 8;
 const treeU = new Float32Array(TREE_COUNT), treeV = new Float32Array(TREE_COUNT), treeH = new Float32Array(TREE_COUNT);
+const treeG = new Float32Array(TREE_COUNT), treeCrown = new Float32Array(TREE_COUNT); // ground (m), crown radius (m)
+const treeConifer = new Uint8Array(TREE_COUNT);
 const treeMeshOf = new Int32Array(TREE_COUNT), treeSlotOf = new Int32Array(TREE_COUNT);
 const treeMeshes = [];
 {
@@ -730,6 +754,8 @@ const treeMeshes = [];
     const o = t * 8;
     const u = treeBytes.getUint16(o, true) / TREE_SCALE, v = treeBytes.getUint16(o + 2, true) / TREE_SCALE;
     treeU[t] = u; treeV[t] = v; treeH[t] = treeBytes.getUint8(o + 6) / 4;
+    treeG[t] = treeBytes.getUint16(o + 4, true) / 100; treeCrown[t] = (treeBytes.getUint8(o + 7) & 127) / 10;
+    treeConifer[t] = treeBytes.getUint8(o + 7) >> 7;
     const key = `${Math.floor(u / meta.chunk)}_${Math.floor(v / meta.chunk)}`;
     if (!perChunk.has(key)) perChunk.set(key, []);
     perChunk.get(key).push(t);
@@ -924,13 +950,25 @@ function selectParcel(p, fly) {
     Usable open farmland: <b>${fmtHa(p.farmHa)}</b><br>
     <span class="sub">flat ${p.farmFlatHa.toFixed(2)} &middot; gentle ${p.farmGentleHa.toFixed(2)} &middot; moderate ${p.farmModerateHa.toFixed(2)} ha${p.farmBelow5mHa > 0 ? ` &middot; ${p.farmBelow5mHa.toFixed(2)} ha below 5 m` : ""}</span><br>
     Trees: ${fmtHa(p.treedHa)}, ${p.trees} detected<br>
+    ${p.cordsHard != null ? `Firewood standing: about <b>${(p.cordsHard + p.cordsSoft).toLocaleString()} cords</b>
+      <span class="sub">(${p.cordsHard.toLocaleString()} hardwood, ${p.cordsSoft.toLocaleString()} softwood; rough, &plusmn;50%).
+      At about ${SUSTAINABLE_CORDS_PER_ACRE} cord per acre of woods a year, the woods could keep giving
+      about ${Math.round(p.treedHa * 2.47105 * SUSTAINABLE_CORDS_PER_ACRE)} cords a year.</span><br>` : ""}
     ${p.wetlandHa > 0 ? `Wetland: ${fmtHa(p.wetlandHa)}<br>` : ""}
     ${p.waterHa > 0 ? `Water: ${fmtHa(p.waterHa)}<br>` : ""}
     Buildings: ${p.buildings}<br>
     Ground elevation: ${p.elevMin ?? "?"} to ${p.elevMax ?? "?"} m<br>
     <span class="sub">${p.county} County &middot; map ${p.propertyMap} &middot; ${p.titles}</span>
-    <button id="edit-lot" class="edit-btn">Edit this property</button>`;
+    <button id="edit-lot" class="edit-btn">Edit this property</button>
+    <button id="print-lot" class="print-btn">Printable map of this lot</button>`;
   $("edit-lot").onclick = () => planner.enterEdit(p);
+  $("print-lot").onclick = () => {
+    // Open the tab now, inside the click, so pop-up blockers allow it; fill it when the map is ready.
+    const popup = window.open("", "_blank");
+    if (!popup) { alert("The browser blocked the new tab. Allow pop-ups for this page and try again."); return; }
+    popup.document.body.textContent = "Drawing the map...";
+    printMap.printLot(p, popup).catch((err) => { popup.document.body.textContent = "Couldn't draw the map: " + err.message; });
+  };
   if (fly) {
     const [a, b, c, d] = p.bbox;
     const u = (a + c) / 2, v = (b + d) / 2, size = Math.max(c - a, d - b);
@@ -978,6 +1016,29 @@ $("show-buildings").onchange = (e) => (buildings.visible = e.target.checked);
 $("show-shadows").onchange = (e) => (sun.castShadow = e.target.checked);
 $("show-water").onchange = (e) => (water.visible = e.target.checked);
 $("time").oninput = (e) => setTimeOfDay(+e.target.value);
+$("date").oninput = (e) => setSunDay(+e.target.value);
+// Flood level: raises the river surface to see what goes under water. Only the picture changes; drive
+// mode and the grass still use the normal river level.
+let floodTimer = 0;
+function setFlood(level) {
+  water.position.y = level;
+  water.material.uniforms.floodRise.value = level - meta.waterLevel;
+  const normal = level <= meta.waterLevel + 0.01;
+  $("flood-label").textContent = normal ? "normal" : `${level.toFixed(1)} m above sea level`;
+  clearTimeout(floodTimer);
+  if (normal) { $("flood-info").hidden = true; return; }
+  floodTimer = setTimeout(() => {
+    // Land newly under water (the river itself sits below the normal level in the terrain grid), and
+    // buildings whose lowest corner is below the water.
+    let cells = 0;
+    const lo = Math.round(meta.waterLevel * 100), hi = Math.round(level * 100);
+    for (let k = 0; k < terrainCm.length; k++) { const h = terrainCm[k]; if (h >= lo && h < hi) cells++; }
+    const wet = buildingData.filter((b) => b.fp && b.ground < level).length;
+    $("flood-info").hidden = false;
+    $("flood-info").textContent = `Under water: ${fmtHa((cells * TSTEP * TSTEP) / 10000)} of land, ${wet} building${wet === 1 ? "" : "s"} reached.`;
+  }, 120);
+}
+$("flood").oninput = (e) => setFlood(+e.target.value);
 const setTreeDist = (v) => { treeDistance = v; $("treedist-label").textContent = `${(v / 1000).toFixed(2)} km`; updateTrees(); };
 $("tree-distance").oninput = (e) => setTreeDist(+e.target.value);
 // Graphics quality: most settings are fixed when the scene is built, so changing it reloads the page
@@ -1031,13 +1092,30 @@ renderer.domElement.addEventListener("pointerup", (e) => {
     measure.cancel();
     return;
   }
+  if (sight.picking && e.button === 2 && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) <= 6) {
+    sight.cancel();
+    return;
+  }
   if (!downAt || e.button !== 0 || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
   // The measure tool takes clicks first (and its presses never start a brush stroke). In edit mode clicks go to the planner tools; otherwise
   // they select a property.
   if (measure.active) { measure.handleClick(e); return; }
+  if (sight.picking) { sight.handleClick(pick(e)); return; }
   if (planner.editing) { planner.handleClick(e); return; }
   const hit = pick(e);
   selectParcel(hit ? parcelAt(hit.point.x + W / 2, hit.point.z + H / 2) : null, false);
+  buildingInfo.show(hit && hit.object === buildings ? buildings.userData.owner[hit.faceIndex] ?? -1 : -1);
+});
+const buildingInfo = initBuildingInfo({ THREE, scene, $, buildingData, toX, toZ, lonLatFromWorld, parcelAt });
+const printMap = initPrintMap({
+  THREE, renderer, scene, camera, controls, sun, W, H, toX, toZ, heightAt, chunks, chunkSize: meta.chunk, updateTerrainLOD,
+  setStatus: (t) => { if (t) $("hover").textContent = t; },
+});
+// Sun hours and line of sight at a clicked spot.
+const sight = initSightlines({
+  THREE, scene, $, W, H, toX, toZ, heightAt, waterLevel: meta.waterLevel, terrainCm, TC, TR, TSTEP, lat: meta.center.lat, buildingData,
+  trees: { count: TREE_COUNT, u: treeU, v: treeV, h: treeH, ground: treeG, crown: treeCrown, hidden: () => treeHiddenMask },
+  getDay: () => sunDay,
 });
 renderer.domElement.addEventListener("pointermove", (e) => {
   if (measure.active) measure.handleMove(e);
@@ -1052,7 +1130,7 @@ const planner = initPlanner({
   waterLevel: meta.waterLevel,
   pick, parcelAt, buildBuildings, subdivide, controls, existing: buildingData,
   overlay: { data: overlayData, texture: overlayTex, cols: overlayCols, rows: overlayRows, cell: OVERLAY_CELL, keys: areaKeys },
-  trees: { count: TREE_COUNT, u: treeU, v: treeV, setHidden: setTreesHidden },
+  trees: { count: TREE_COUNT, u: treeU, v: treeV, h: treeH, conifer: treeConifer, setHidden: setTreesHidden },
   onEditChange: (on) => { document.body.classList.toggle("editing", on); },
 });
 
@@ -1191,9 +1269,9 @@ let overlayVersion = overlayTex.version;
 
 // Exposed for debugging from the browser console.
 window.viewer = { THREE, heightAt, camera, controls, scene, islandCentre, buildingData, toX, toZ, measure, planner, drive,
-  trees: { u: treeU, v: treeV, onRoads: roadTreeCount, hidden: () => treeHiddenMask }, roads: roadData, roadSys, grass };
+  trees: { u: treeU, v: treeV, onRoads: roadTreeCount, hidden: () => treeHiddenMask }, roads: roadData, roadSys, grass, sight, buildingInfo };
 
-setTimeOfDay(15);
+setSunDay(196);
 setTreeDist(3000);
 setView("island");
 updateTerrainLOD();

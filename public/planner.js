@@ -10,6 +10,7 @@
 // hidden wherever the grid says "cleared" and around structures. Because everything goes through the
 // grid, overlapping areas are never counted twice.
 // The plan is saved to localStorage on every change and can be exported/imported as JSON.
+import { treeCords } from "./wood.js";
 
 const STORAGE_KEY = "darlings-plan-v1";
 
@@ -1069,19 +1070,28 @@ export function initPlanner(ctx) {
     updateStructList();
 
     const { all, inLot } = areaTotals();
-    let removedInLot = 0;
-    for (let t = 0; t < TN; t++) if (hidden[t] && ctx.parcelAt(TU[t], TV[t]) === lot) removedInLot++;
+    let removedInLot = 0, cordsLot = 0, cordsAll = 0;
+    for (let t = 0; t < TN; t++) {
+      if (!hidden[t]) continue;
+      // Wood per tree: its share of the wooded area (see wood.js); about 100 m² outside this lot.
+      const inLot = ctx.parcelAt(TU[t], TV[t]) === lot;
+      const share = inLot && lot.trees ? (lot.treedHa * 10000) / lot.trees : 100;
+      const cords = ctx.trees.h ? treeCords(ctx.trees.h[t], share) : 0;
+      cordsAll += cords;
+      if (inLot) { removedInLot++; cordsLot += cords; }
+    }
+    const cordText = (c) => (c >= 0.5 ? ` (about ${Math.round(c).toLocaleString()} cord${Math.round(c) === 1 ? "" : "s"} of wood)` : "");
     const lotStructs = items.filter((it) => it.kind === "structure" && ctx.parcelAt(it.u, it.v) === lot);
     $("pl-lot-stats").innerHTML = [
       `Lot: ${fmt(lot.areaHa * 10000)}, open farmland today ${fmt(lot.farmHa * 10000)}`,
-      `Trees removed: <b>${removedInLot}</b> of ${lot.trees}`,
+      `Trees removed: <b>${removedInLot}</b> of ${lot.trees}${cordText(cordsLot)}`,
       ...typeLines(inLot),
       `Structures: ${lotStructs.length ? countList(lotStructs) : "none"}`,
       ...solarLine(lotStructs),
     ].join("<br>");
     const structs = items.filter((it) => it.kind === "structure");
     $("pl-plan-stats").innerHTML = items.length ? [
-      `Trees removed: <b>${hiddenCount}</b>`,
+      `Trees removed: <b>${hiddenCount}</b>${cordText(cordsAll)}`,
       ...typeLines(all),
       `Structures: ${structs.length ? countList(structs) : "none"}`,
       ...solarLine(structs),

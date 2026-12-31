@@ -26,6 +26,12 @@ canvas { display: block; }
 #panel .search input { flex: 3; min-width: 0; padding: 4px; border: 0; border-radius: 4px; }
 #parcel-info { margin-top: 8px; padding: 8px; background: rgba(255, 212, 0, 0.12); border-left: 3px solid #ffd400; border-radius: 4px; line-height: 1.45; }
 #parcel-info .pid { font-weight: bold; font-size: 14px; color: #ffd400; }
+#building-info, #flag-list { margin-top: 8px; padding: 8px; background: rgba(64, 196, 255, 0.12); border-left: 3px solid #40c4ff; border-radius: 4px; line-height: 1.45; }
+#building-info .bid { font-weight: bold; font-size: 14px; color: #40c4ff; }
+#building-info .row, #flag-list .row { margin: 6px 0 0; }
+#building-info button, #flag-list button { font-size: 12px; }
+#building-info input { width: 100%; box-sizing: border-box; margin-top: 6px; }
+#flag-list .flags { max-height: 120px; overflow-y: auto; font-size: 12px; margin-top: 4px; }
 .sub { opacity: 0.7; font-size: 11px; }
 #measure-btn { display: block; width: 100%; margin-top: 8px; padding: 6px 0; }
 #measure-btn.active { background: #c79a00; }
@@ -33,12 +39,22 @@ canvas { display: block; }
 #measure-info .legs { margin: 4px 0; padding-left: 20px; }
 #measure-info .row { margin: 6px 0 0; }
 #measure-info button { font-size: 12px; }
+#panel .sight-row { margin: 8px 0 4px; }
+#panel .sight-row button { font-size: 12px; }
+#panel .sight-row button#sight-clear { flex: 0 0 52px; }
+#panel button.active { background: #c79a00; }
+#sight-info { margin-top: 6px; padding: 8px; background: rgba(255, 112, 67, 0.12); border-left: 3px solid #ff7043; border-radius: 4px; line-height: 1.45; }
+#sight-info .sunbar { display: flex; height: 10px; margin: 4px 0 2px; border-radius: 2px; overflow: hidden; background: #333; }
+#sight-info .sunbar i { flex: 1; background: #3a4450; }
+#sight-info .sunbar i.on { background: #ffb300; }
 #measure-tip {
   position: fixed; z-index: 15; pointer-events: none; padding: 3px 6px; border-radius: 4px;
   background: rgba(25, 32, 38, 0.9); color: #ffe14d; font-size: 12px; white-space: nowrap;
 }
 .edit-btn { display: block; width: 100%; margin-top: 8px; padding: 6px 0; border: 0; border-radius: 4px; background: #c79a00; color: #fff; font-weight: bold; cursor: pointer; }
 .edit-btn:hover { background: #e0ae00; }
+.print-btn { display: block; width: 100%; margin-top: 6px; padding: 5px 0; border: 0; border-radius: 4px; background: #4a6a80; color: #fff; cursor: pointer; }
+.print-btn:hover { background: #5d84a0; }
 
 #planner {
   position: fixed; top: 12px; right: 12px; z-index: 10; width: 280px; max-height: calc(100vh - 24px); overflow-y: auto;

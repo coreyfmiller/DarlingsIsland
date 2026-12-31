@@ -198,7 +198,9 @@ const rawBuildings = JSON.parse(fs.readFileSync(path.join(CACHE, "buildings.json
 const buildingMask = new Uint8Array(W * H); // 1 = inside a footprint or within 1.5 m of one
 const buildings = [];
 const WALL_COLOURS = ["#e8e4da", "#d9d2c3", "#c9c4b8", "#f2efe8", "#b9c2c8", "#d8cbb0", "#a8b4a0", "#c7b39a", "#8f9aa3", "#e0d6c2"];
-let gables = 0;
+let gables = 0, capped = 0, toGable = 0;
+// Drop array entries in place.
+const compact = (arr, keep) => { let n = 0; for (const x of arr) if (keep(x)) arr[n++] = x; arr.length = n; };
 
 for (const f of rawBuildings) {
   // Outer ring only, converted to local u/v. Drop the closing duplicate vertex.
@@ -212,7 +214,9 @@ for (const f of rawBuildings) {
 
   // Ground: lowest terrain at the corners, so walls never float.
   let ground = Infinity;
-  for (const [u, v] of ring) ground = Math.min(ground, sample(dtm, u, v));
+  const cornerG = ring.map(([u, v]) => sample(dtm, u, v)).sort((a, b) => a - b);
+  for (const g of cornerG) ground = Math.min(ground, g);
+  const groundMid = cornerG[Math.floor(cornerG.length / 2)];
 
   // Surface samples inside the footprint. Prefer pixels at least 1 m in from the walls, since edge
   // pixels mix roof and ground.
@@ -235,6 +239,19 @@ for (const f of rawBuildings) {
         r[0] += pr; r[1] += pg; r[2] += pb; rn++;
       }
     }
+  }
+  // GeoNB's footprints come with the building's top elevation, taken from LiDAR points classified as
+  // building. Surface pixels well above it are trees hanging over the roof, which made small sheds
+  // under trees come out several storeys tall.
+  const geoTop = f.attributes.max_b_elev;
+  const topH = geoTop > ground + 1.5 ? geoTop - ground : null;
+  let treeCovered = false;
+  if (topH != null) {
+    const ok = (h) => h <= topH + 0.6;
+    // Mostly hidden under trees: what's left after removing the canopy is mostly ground and walls.
+    treeCovered = all.filter(ok).length < all.length * 0.6;
+    if (inner.filter(ok).length >= 6) { compact(inner, ok); compact(innerPts, (p) => ok(p[2])); }
+    compact(all, ok);
   }
   const samples = (inner.length >= 6 ? inner : all).sort((a, b) => a - b);
   let ridge = samples.length ? percentile(samples, 0.95) : 4;
@@ -326,11 +343,49 @@ for (const f of rawBuildings) {
     entry.eave = entry.ridge;
     entry.ring = ring.map(([u, v]) => [+u.toFixed(2), +v.toFixed(2)]);
   }
+  // Height limits. Nothing on the island is taller than a two-storey house or a large barn, and small
+  // buildings are one storey at most. Heights are capped at GeoNB's building top as well. Wall heights
+  // are measured from the middle ground level, so walk-out basements on slopes keep their tall
+  // downhill wall.
+  const area = polygonArea(ring);
+  const ridgeCap = Math.min(topH != null ? topH + 0.3 : Infinity, area < 40 ? 4.5 : area < 70 ? 7 : 13);
+  const eaveCap = groundMid + (area < 40 ? 3 : area < 70 ? 3.8 : 6.5);
+  if (treeCovered && entry.type === "flat") entry.ridge = +(ground + topH).toFixed(2);
+  if (entry.ridge > ground + ridgeCap + 0.05 || treeCovered) {
+    if (entry.ridge > ground + ridgeCap + 0.05) capped++;
+    entry.ridge = +Math.min(entry.ridge, ground + ridgeCap).toFixed(2);
+    // A flat box was usually the result of trees hiding the roof shape. Rectangular ones get a plain
+    // gable along the long side instead.
+    if (entry.type === "flat" && fill > 0.75 && rect.halfB > 1 && entry.ridge - entry.ground > 3) {
+      const rise = Math.min(rect.halfB * 0.55, entry.ridge - entry.ground - 2.2);
+      delete entry.ring;
+      Object.assign(entry, {
+        type: "gable",
+        eave: +(entry.ridge - rise).toFixed(2),
+        center: [+rect.cx.toFixed(2), +rect.cy.toFixed(2)],
+        axis: [+rect.ux.toFixed(4), +rect.uy.toFixed(4)],
+        halfLen: +rect.halfA.toFixed(2),
+        halfWid: +rect.halfB.toFixed(2),
+      });
+      toGable++;
+    }
+  }
+  if (entry.type === "flat") {
+    entry.ridge = +Math.max(entry.ground + 2.2, Math.min(entry.ridge, eaveCap + 0.5)).toFixed(2);
+    entry.eave = entry.ridge;
+  } else {
+    entry.eave = +Math.max(entry.ground + 2.2, Math.min(entry.eave, eaveCap, entry.ridge - 0.5)).toFixed(2);
+    if (entry.ridge < entry.eave + 0.5) entry.ridge = +(entry.eave + 0.5).toFixed(2);
+  }
+  // For the building info panel: GeoNB's ID, floor area and outline.
+  entry.id = f.attributes.BuildingID;
+  entry.area = Math.round(area);
+  entry.fp = ring.map(([u, v]) => [+u.toFixed(1), +v.toFixed(1)]);
   buildings.push(entry);
 }
 fs.writeFileSync(path.join(OUT, "buildings.json"), JSON.stringify(buildings));
 const hips = buildings.filter((b) => b.type === "hip").length;
-console.log(`Buildings ${buildings.length} (${gables} gable, ${hips} hip, ${buildings.length - gables - hips} flat)`);
+console.log(`Buildings ${buildings.length} (${gables + toGable} gable, ${hips} hip, ${buildings.length - gables - toGable - hips} flat); ${capped} height-capped`);
 
 // ---------------------------------------------------------------------------------------------
 // Trees: local maxima of the canopy height model (surface minus terrain), away from buildings and water.

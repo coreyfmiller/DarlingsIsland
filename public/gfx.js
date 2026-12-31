@@ -344,18 +344,21 @@ export async function makeWater({ W, H, waterLevel, groundTex, sunDir, quality, 
   water.material.uniforms.size.value = 2.6;
   water.material.uniforms.groundTex = { value: groundTex };
   water.material.uniforms.groundSize = { value: new THREE.Vector2(W, H) };
+  water.material.uniforms.floodRise = { value: 0 }; // metres above the normal level (flood slider)
   water.material.fragmentShader = water.material.fragmentShader
-    .replace("uniform vec3 waterColor;", "uniform vec3 waterColor;\nuniform sampler2D groundTex;\nuniform vec2 groundSize;")
+    .replace("uniform vec3 waterColor;", "uniform vec3 waterColor;\nuniform sampler2D groundTex;\nuniform vec2 groundSize;\nuniform float floodRise;")
     .replace("vec3 outgoingLight = albedo;", `vec3 outgoingLight = albedo;
       {
         vec2 gUV = (worldPosition.xz + 0.5 * groundSize) / groundSize;
         float shore = texture2D(groundTex, gUV).g * 255.0;          // metres to the nearest shore
-        float shallow = 1.0 - smoothstep(0.0, 35.0, shore);
+        // The shore distances are for the normal river; when flooded, skip the shallows and foam.
+        float normalLevel = 1.0 - step(0.2, floodRise);
+        float shallow = (1.0 - smoothstep(0.0, 35.0, shore)) * normalLevel;
         // River water is dark and tea-tinted; the raw reflection reads too milky against a pale sky.
         outgoingLight *= vec3(0.62, 0.70, 0.74);
         outgoingLight = mix(outgoingLight, outgoingLight * 0.75 + vec3(0.05, 0.065, 0.045), shallow * 0.55);
         float wave = 0.5 + 0.5 * sin(time * 1.2 - shore * 1.6 + noise.x * 3.0);
-        float foam = (1.0 - smoothstep(0.3, 1.8, shore)) * smoothstep(0.6, 0.95, wave + noise.y * 0.4);
+        float foam = (1.0 - smoothstep(0.3, 1.8, shore)) * smoothstep(0.6, 0.95, wave + noise.y * 0.4) * normalLevel;
         outgoingLight = mix(outgoingLight, vec3(0.7, 0.74, 0.72), foam * 0.3);
       }`);
   water.material.needsUpdate = true;

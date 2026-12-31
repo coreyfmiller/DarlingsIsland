@@ -10,6 +10,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { CACHE, OUT, TREE_POS_SCALE } from "./config.mjs";
+// wood.js is a browser module (the package is CommonJS), so load it as a data: URL module.
+const { treeCords } = await import("data:text/javascript," + encodeURIComponent(fs.readFileSync(path.join(path.dirname(OUT), "wood.js"), "utf8")));
 import { W, H, toLocal, fillPolygons, queryGeoNB, readF32 } from "./raster.mjs";
 
 const FLOOD_ELEV = 5;
@@ -45,6 +47,7 @@ for (let k = 0; k < ids.length; k++) {
 
 // Buildings by footprint centroid, trees by position.
 const nBuildings = new Uint32Array(n), nTrees = new Uint32Array(n);
+const cordsHard = new Float64Array(n), cordsSoft = new Float64Array(n); // standing firewood, see wood.js
 for (const b of buildings) {
   const pts = b.geometry.rings[0].map(toLocal);
   const u = pts.reduce((s, p) => s + p[0], 0) / pts.length, v = pts.reduce((s, p) => s + p[1], 0) / pts.length;
@@ -55,6 +58,15 @@ for (let o = 0; o < trees.length; o += 8) {
   const u = Math.floor(trees.readUInt16LE(o) / TREE_POS_SCALE), v = Math.floor(trees.readUInt16LE(o + 2) / TREE_POS_SCALE);
   const id = ids[v * W + u];
   if (id) nTrees[id - 1]++;
+}
+// Firewood: each tree stands for its share of the lot's wooded area (see wood.js).
+for (let o = 0; o < trees.length; o += 8) {
+  const u = Math.floor(trees.readUInt16LE(o) / TREE_POS_SCALE), v = Math.floor(trees.readUInt16LE(o + 2) / TREE_POS_SCALE);
+  const id = ids[v * W + u];
+  if (!id) continue;
+  const share = counts[id - 1][4] / nTrees[id - 1]; // m� of woods per detected tree (1 m pixels)
+  const cords = treeCords(trees.readUInt8(o + 6) / 4, share);
+  if (trees.readUInt8(o + 7) & 128) cordsSoft[id - 1] += cords; else cordsHard[id - 1] += cords;
 }
 
 const ha = (px) => +(px / 10000).toFixed(2);
@@ -86,6 +98,8 @@ parcels.forEach((f, i) => {
     steepOpenHa: ha(c[5]),
     buildings: nBuildings[i],
     trees: nTrees[i],
+    cordsHard: Math.round(cordsHard[i]),
+    cordsSoft: Math.round(cordsSoft[i]),
     elevMin: Number.isFinite(eMin[i]) ? +eMin[i].toFixed(1) : null,
     elevMax: Number.isFinite(eMax[i]) ? +eMax[i].toFixed(1) : null,
     rings: f.geometry.rings.map((r) => r.map(toLocal).map(([u, v]) => [+u.toFixed(1), +v.toFixed(1)])),
@@ -96,7 +110,7 @@ fs.writeFileSync(path.join(OUT, "parcels.json"), JSON.stringify(out));
 
 const cols = ["pid", "pan", "county", "propertyMap", "titles", "updated", "areaHa", "partial", "island", "farmHa", "farmFlatHa",
   "farmGentleHa", "farmModerateHa", "farmBelow5mHa", "treedHa", "wetlandHa", "waterHa", "builtYardHa", "roadHa", "steepOpenHa",
-  "buildings", "trees", "elevMin", "elevMax"];
+  "buildings", "trees", "cordsHard", "cordsSoft", "elevMin", "elevMax"];
 const csv = [cols.join(",")].concat(out.map((p) => cols.map((k) => {
   const v = p[k] ?? "";
   return typeof v === "string" && /[",]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
