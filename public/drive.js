@@ -13,21 +13,17 @@
 //
 // Where it starts: land vehicles go on the nearest road (NB Road Network) to the centre of the
 // view, in the right-hand lane, facing the way of the road closest to the camera's direction. The
-// boat goes in the nearest open water (at least about 20 m across, so not a marsh pool), facing
+// boat goes in the nearest open water (at least about 28 m across, so not a marsh pool), facing
 // the longest clear run of water. The boat floats at the river level, runs aground where the
 // terrain is within its 0.3 m draft of the surface, and passes under bridges.
 
 import { buildPickup } from "./truck.js";
-import { buildBoat } from "./boat.js";
+import { buildBoat, HELM } from "./boat.js";
 
 export const VEHICLES = {
   pickup:  { name: "Pickup truck", len: 5.6, wid: 2.0, wheelbase: 3.5, track: 1.85, wheelR: 0.42, clearance: 0.25,
              road: 100, offroad: 50, accel: 4.5, brake: 8, climb: 0.7, colour: 0x7a1218 },
-  atv:     { name: "ATV / quad", len: 2.1, wid: 1.2, wheelbase: 1.3, track: 1.15, wheelR: 0.3, clearance: 0.25,
-             road: 70, offroad: 55, accel: 5.0, brake: 8, climb: 1.0, colour: 0x2f5d2a },
-  tractor: { name: "Farm tractor", len: 4.2, wid: 2.2, wheelbase: 2.5, track: 1.9, wheelR: 0.8, clearance: 0.4,
-             road: 40, offroad: 30, accel: 2.0, brake: 6, climb: 0.6, colour: 0x2e7d32 },
-  boat:    { name: "Boat (16 ft, outboard)", len: 4.9, wid: 1.9, water: true, top: 45, accel: 2.2, brake: 2.6, colour: 0x2f4a36 },
+  boat:    { name: "Boat (29 ft, 3 outboards)", len: 8.8, wid: 2.9, water: true, top: 85, accel: 5.0, brake: 4.0, turn: 0.45, colour: 0x1f3a5a },
 };
 const DRAFT = 0.3; // boat: metres of water it needs under it
 const G = 9.81;
@@ -218,7 +214,7 @@ export function initDrive(ctx) {
     const deep = (pu, pv) => terrain(pu, pv) < waterLevel - DRAFT - 0.1;
     const open = (pu, pv) => {
       if (pu < 30 || pv < 30 || pu > W - 30 || pv > H - 30 || !deep(pu, pv)) return false;
-      for (let k = 0; k < 8; k++) if (!deep(pu + Math.cos(k * Math.PI / 4) * 10, pv + Math.sin(k * Math.PI / 4) * 10)) return false;
+      for (let k = 0; k < 8; k++) if (!deep(pu + Math.cos(k * Math.PI / 4) * 14, pv + Math.sin(k * Math.PI / 4) * 14)) return false;
       return !blockedAt(pu, pv, heading);
     };
     let spot = open(u, v) ? [u, v] : null;
@@ -262,71 +258,12 @@ export function initDrive(ctx) {
   const titleCase = (s) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
   // ----------------------------------------------------------------------------------------------
-  // Vehicle models (simple boxes and cylinders), built along +x with the wheels on y = 0.
+  // Vehicle models, built along +x with the wheels (or waterline) on y = 0.
 
   function buildVehicle(key) {
-    const s = VEHICLES[key];
-    model = null;
-    if (key === "pickup") {
-      // Detailed model (truck.js).
-      model = buildPickup({ colour: s.colour });
-      wheels = model.wheels;
-      return model.group;
-    }
-    if (key === "boat") {
-      model = buildBoat({ colour: s.colour });
-      wheels = [];
-      return model.group;
-    }
-    const g = new THREE.Group();
-    const mat = (c) => new THREE.MeshLambertMaterial({ color: c });
-    const body = mat(s.colour), dark = mat(0x1b1f24), metal = mat(0x8a8f94), tyre = mat(0x161616);
-    const glass = new THREE.MeshLambertMaterial({ color: 0x9fc3d8, transparent: true, opacity: 0.35, depthWrite: false });
-    // Parts around the driver are tagged "cab" and hidden in the driver camera so they don't block the view.
-    const box = (w, h, d, m, x, y, z, cab = false) => {
-      const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-      o.position.set(x, y, z); o.castShadow = m !== glass; o.userData.cab = cab; g.add(o); return o;
-    };
-    const R = s.wheelR, base = R + s.clearance * 0.3;
-    if (key === "pickup") {
-      box(5.4, 0.55, 1.95, body, 0, base + 0.25, 0);          // chassis / lower body
-      box(1.5, 0.45, 1.9, body, 1.9, base + 0.75, 0);          // hood
-      box(1.8, 0.35, 1.9, body, 0.45, base + 0.7, 0, true);   // cab lower
-      box(1.8, 0.55, 1.9, glass, 0.45, base + 1.15, 0, true);  // cab windows
-      box(1.8, 0.08, 1.9, body, 0.45, base + 1.46, 0, true);   // cab roof
-      box(2.2, 0.5, 1.9, body, -1.65, base + 0.75, 0);         // bed sides
-      box(2.1, 0.1, 1.7, dark, -1.65, base + 0.55, 0);         // bed floor
-      box(0.1, 0.25, 1.9, metal, 2.72, base + 0.2, 0);         // bumper
-    } else if (key === "atv") {
-      box(1.7, 0.4, 0.9, body, 0, base + 0.3, 0);
-      box(0.6, 0.25, 1.1, dark, 0.55, base + 0.6, 0);          // front rack
-      box(0.6, 0.25, 1.1, dark, -0.6, base + 0.6, 0);          // rear rack
-      box(0.5, 0.25, 0.5, dark, -0.05, base + 0.6, 0);         // seat
-      box(0.08, 0.08, 0.8, metal, 0.35, base + 0.95, 0);       // handlebars
-      box(0.35, 0.7, 0.4, mat(0x34495e), -0.05, base + 1.05, 0, true); // rider
-      box(0.25, 0.25, 0.25, mat(0xd8b48a), -0.05, base + 1.55, 0, true);
-    } else {
-      box(2.6, 0.9, 1.0, body, 0.6, base + 0.2, 0);            // engine
-      box(1.4, 0.4, 1.6, body, -0.7, base + 0.35, 0);          // rear body / fenders
-      box(1.3, 1.5, 1.4, glass, -0.7, base + 1.3, 0, true);    // cab glass
-      box(1.4, 0.08, 1.5, body, -0.7, base + 2.1, 0, true);    // cab roof
-      box(0.08, 0.6, 0.08, dark, 1.4, base + 0.95, 0.3);       // exhaust
-    }
-    wheels = [];
-    const wx = s.wheelbase / 2, wz = s.track / 2;
-    const front = key === "tractor" ? R * 0.6 : R, rear = R;
-    for (const [x, z, r, isFront] of [[wx, -wz, front, true], [wx, wz, front, true], [-wx, -wz, rear, false], [-wx, wz, rear, false]]) {
-      const pivot = new THREE.Group();
-      pivot.position.set(x, r, z);
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, key === "atv" ? 0.3 : 0.35, 16).rotateX(Math.PI / 2), tyre);
-      wheel.castShadow = true;
-      const hub = new THREE.Mesh(new THREE.BoxGeometry(r * 0.9, r * 0.25, 0.37), metal); // shows the spin
-      wheel.add(hub);
-      pivot.add(wheel);
-      g.add(pivot);
-      wheels.push({ pivot, wheel, isFront, r });
-    }
-    return g;
+    model = key === "boat" ? buildBoat({ colour: VEHICLES.boat.colour }) : buildPickup({ colour: VEHICLES.pickup.colour });
+    wheels = model.wheels;
+    return model.group;
   }
   function setVehicle(key) {
     spec = VEHICLES[key];
@@ -604,14 +541,15 @@ export function initDrive(ctx) {
     const steerRate = steerIn ? 2.0 : 3;
     car.steer += Math.max(-steerRate * dt, Math.min(steerRate * dt, steerIn - car.steer));
     const v = car.speed, top = spec.top / 3.6, reverseTop = 8 / 3.6;
-    let a = -(0.12 * Math.sign(v) + 0.06 * v + (spec.accel / (top * top)) * v * Math.abs(v)); // drag; full throttle balances at top speed
+    const k = (spec.accel - 0.12 - 0.06 * top) / (top * top); // hull drag, sized so full throttle balances at top speed
+    let a = -(0.12 * Math.sign(v) + 0.06 * v + k * v * Math.abs(v));
     if (throttle > 0) a += v < -0.3 ? spec.brake * throttle : spec.accel * throttle;
     else if (brake > 0) a -= v > 0.3 ? spec.brake * brake : spec.accel * 0.45 * brake;
     let speed = v + a * dt;
     if (Math.abs(speed) < 0.02 && !throttle && !brake) speed = 0;
     speed = Math.max(-reverseTop, Math.min(top * 1.02, speed));
     const grip = Math.min(1, Math.abs(speed) / 3);
-    const yawRate = car.steer * (0.62 * grip * Math.sign(speed || 1) + 0.25 * throttle * (1 - grip));
+    const yawRate = car.steer * (spec.turn * grip * Math.sign(speed || 1) + 0.2 * throttle * (1 - grip));
     const heading = car.heading + yawRate * dt;
     // World velocity stays put through the turn; re-split it into forward and sideways parts.
     const wu = Math.cos(car.heading) * speed - Math.sin(car.heading) * car.side;
@@ -674,9 +612,8 @@ export function initDrive(ctx) {
       camera.lookAt(lookAt);
     } else if (camMode === "driver") {
       const boat = spec === VEHICLES.boat;
-      const eye = boat ? 1.25 : spec === VEHICLES.atv ? 1.6 : spec === VEHICLES.tractor ? 2.4 : 1.82;
-      const back = boat ? -1.95 : spec === VEHICLES.pickup ? 0.05 : spec === VEHICLES.tractor ? -0.7 : -0.1;
-      const off = new THREE.Vector3(back, eye, spec === VEHICLES.atv || boat ? 0 : -0.4).applyQuaternion(vehicle.quaternion);
+      const eye = boat ? HELM.eye : 1.82, back = boat ? HELM.x : 0.05;
+      const off = new THREE.Vector3(back, eye, boat ? 0 : -0.4).applyQuaternion(vehicle.quaternion);
       camera.position.copy(p).add(off);
       const dir = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
       const fwdTilt = new THREE.Vector3(1, 0, 0).applyQuaternion(vehicle.quaternion);

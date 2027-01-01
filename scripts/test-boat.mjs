@@ -56,7 +56,7 @@ s = await state();
 console.log(`W 3 s: ${kmh(s)} km/h, trip ${s.odo.toFixed(0)} m, message "${s.message}"`);
 await hold("w", 10);
 s = await state();
-check(s.speed * 3.6 > 20 || s.message, `W 13 s: ${kmh(s)} km/h (top 45) or stopped by "${s.message}"`);
+check(s.speed * 3.6 > 65 || s.message, `W 13 s: ${kmh(s)} km/h (top 85) or stopped by "${s.message}"`);
 await shot("running");
 const h0 = s.heading;
 await page.keyboard.down("w"); await hold("d", 2); await page.keyboard.up("w");

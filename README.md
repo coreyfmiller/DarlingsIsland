@@ -64,16 +64,18 @@ numbers as plus or minus half.
 line, plan, scale bar, north arrow and credits, with Print and Save image buttons.
 ## Drive mode
 
-Pick a vehicle (pickup truck, ATV / quad, farm tractor, boat) and click **Drive**. The map panels
+Pick a vehicle (pickup truck or boat) and click **Drive**. The map panels
 hide while you drive.
-- Land vehicles start on the nearest mapped road to the middle of the view, in the right-hand lane,
+- The pickup starts on the nearest mapped road to the middle of the view, in the right-hand lane,
   facing whichever way along the road is closer to the camera's direction. OSM driveways and lanes
   are used only when no road is within 1.5 km, and the nearest free spot after that.
-- The boat (16 ft aluminium V-hull with a tiller outboard, `public/boat.js`) starts in the nearest
-  open water: at least 0.4 m deep under the hull and 10 m all around, so not in a marsh pool. It
+- The boat (29 ft saltwater center console with three outboards and a T-top, seats about 8,
+  `public/boat.js`) starts in the nearest open water: at least 0.4 m deep under the hull and 14 m
+  all around, so not in a marsh pool. It
   faces the longest clear run of water. Switching between the boat and a land vehicle while driving
-  moves you to water or the nearest road. R puts the boat back in open water.
-- Boat handling: up to about 45 km/h, reverse 8 km/h, S slows it by reversing the prop. It steers
+  moves you to water or the nearest road. The river surface is hidden inside the hull, so it
+  doesn't show through the floor when the stern squats. R puts the boat back in open water.
+- Boat handling: up to about 85 km/h (0 to 50 in about 4 s), turns wider than the truck, reverse 8 km/h, S slows it by reversing the prop. It steers
   better with speed, slides a little through turns, lifts its bow getting onto the plane, leans into
   turns and leaves a wake. It floats at the normal river level, needs 0.3 m of water (the river bed
   is not in the elevation data, so everywhere more than 0.3 m under the surface counts as deep
@@ -92,8 +94,8 @@ hide while you drive.
 | Exit | Esc or the Exit button | View / Back |
 
 - The vehicle follows the ground under its four wheels and tilts with it. Climbs slow it down;
-  past its limit (tractor 60 %, pickup 70 %, ATV 100 %) the wheels spin and it rolls back.
-- Top speeds: pickup 100 km/h on paved roads and 50 off-road, ATV 70 / 55, tractor 40 / 30.
+  past its limit (70 %) the wheels spin and it rolls back.
+- Top speeds: pickup 100 km/h on paved roads and 50 off-road.
   Gravel roads are 70 % of the paved speed. Roads come from the NB Road Network.
 - It stops at buildings (existing and planned), the river and the map edge, and at trees unless you
   untick **Trees block the vehicle**. Trees you've cleared in the planner don't block.
@@ -205,7 +207,8 @@ The frame rate shows next to it. You can also open `http://localhost:8080/?quali
   and the spit at the south end of the bay. It is a guess from the terrain shape, not mapped beach.
 - Ground: close up, the photo is mixed with detail textures (grass, meadow, forest floor, dirt,
   gravel, rock) chosen from the land class, plus shading from the terrain.
-- Grass: blades near the camera on open ground, coloured from the photo, moving in the wind.
+- Grass: blades near the camera on open ground, coloured from the photo, moving in the wind. The Grass
+  checkbox turns it off (faster on slow machines); the choice is remembered.
 - Trees: layered spruce/fir and leafy hardwoods near the camera, simpler shapes further out, gentle sway.
 - Houses: siding, shingles and windows. Water: reflections, slow ripples, lighter shallows.
 - Low turns off detail textures, grass and HD photos. Ultra draws grass and detailed trees further out.

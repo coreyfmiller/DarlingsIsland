@@ -110,8 +110,7 @@ if (shore) {
   await page.$eval("#drive-trees", (e) => (e.checked = true));
 }
 
-// Climbing: find a steep, tree-free bank (about 50-70% over 6 m) and try it with the tractor
-// (limit 60%) and the ATV (limit 100%).
+// Climbing: find a steep, tree-free bank (about 65-95% over 12 m) and try it with the pickup (limit 70%).
 const steep = await page.evaluate(() => {
   const d = window.viewer.drive, c = window.viewer.islandCentre;
   for (let r = 50; r < 1500; r += 7) for (let a = 0; a < Math.PI * 2; a += 0.2) {
@@ -126,7 +125,7 @@ const steep = await page.evaluate(() => {
 console.log("steep bank found:", !!steep);
 if (steep) {
   await page.$eval("#drive-trees", (e) => (e.checked = false));
-  for (const v of ["tractor", "atv"]) {
+  for (const v of ["pickup"]) {
     await page.evaluate((v) => { const sel = document.getElementById("drive-vehicle"); sel.value = v; sel.onchange(); }, v);
     await page.evaluate((s) => window.viewer.drive.teleport(s.u, s.v, s.h), steep);
     const y0 = (await state()).y;
@@ -152,19 +151,8 @@ for (const name of ["chase", "driver", "top"]) {
 }
 console.log("cameras cycled to:", (await state()).camMode);
 
-// Other vehicles.
-for (const v of ["atv", "tractor"]) {
-  await page.evaluate((v) => { const sel = document.getElementById("drive-vehicle"); sel.value = v; sel.onchange(); }, v);
-  await page.keyboard.press("c"); await page.keyboard.press("c"); // back to chase from wherever
-  while ((await state()).camMode !== "chase") await page.keyboard.press("c");
-  await page.evaluate(([u, v], h) => window.viewer.drive.teleport(u, v, h), p0, heading);
-  await hold("w", 6);
-  s = await state();
-  console.log(`${s.vehicle}: ${kmh(s)} km/h after 6 s on "${s.surface}", slope ${(s.grade * 100).toFixed(0)}%, message "${s.message}"`);
-  await step(1); await wait(2500);
-  await shot(v);
-}
-
+// The vehicle menu: the pickup and the boat only.
+console.log("vehicle menu:", await page.$$eval("#drive-vehicle option", (o) => o.map((x) => x.textContent).join(", ")));
 await page.keyboard.press("Escape");
 await wait(1500);
 console.log("Esc exits:", !(await page.evaluate(() => window.viewer.drive.active)), "| panel back:", await page.$eval("#panel", (e) => getComputedStyle(e).display !== "none"),

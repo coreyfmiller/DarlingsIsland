@@ -375,6 +375,7 @@ buildBase();
 
 setStep("Filling the river");
 const water = await makeWater({ W, H, waterLevel: meta.waterLevel, groundTex, sunDir, quality: Q, fog: true });
+water.renderOrder = 2; // after the boat's water cover (boat.js)
 scene.add(water);
 
 // ------------------------------------------------------------------------------------------------
@@ -875,7 +876,7 @@ function setTreesHidden(plannerHidden) {
 }
 setTreesHidden(null);
 
-let treeDistance = 3000;
+let treeDistance = 8000;
 let treesOn = true;
 function updateTrees() {
   for (const g of treeGroups.values()) {
@@ -1267,7 +1268,7 @@ function frame(now) {
   updateShadowCamera();
   water.material.uniforms.time.value = now / 1000;
   windTime.value = now / 1000;
-  if (grass) {
+  if (grass && grassOn) {
     if (overlayTex.version !== overlayVersion) { overlayVersion = overlayTex.version; grass.refresh(); }
     grass.update(camera);
   }
@@ -1281,7 +1282,16 @@ function frame(now) {
 }
 
 // Grass near the camera on open ground (not on roads, water, or the planner's crops and ponds).
+// The Grass checkbox hides it and stops its updates; remembered between visits.
 let grass = null;
+let grassOn = localStorage.getItem("darlings-grass") !== "0";
+$("show-grass").checked = grassOn;
+$("show-grass").disabled = !(Q.grass > 0);
+$("show-grass").onchange = (e) => {
+  grassOn = e.target.checked;
+  localStorage.setItem("darlings-grass", grassOn ? "1" : "0");
+  if (grass) { grass.mesh.visible = false; if (grassOn) grass.refresh(); }
+};
 if (Q.grass > 0) {
   const gc = groundClasses(groundTex.image);
   // Density by land class: water, wetland, built/yard, road, treed, steep, farm (flat, gentle, moderate).
@@ -1300,6 +1310,7 @@ if (Q.grass > 0) {
   };
   grass = makeGrass({ radius: Q.grass, density: Q.grassDensity, W, H, heightAt, toX, toZ, allowAt, overviewImage: overviewTex.image, windTime });
   scene.add(grass.mesh);
+  grass.mesh.visible = false; // shown by grass.update() when it's on and the camera is low
 }
 let overlayVersion = overlayTex.version;
 
@@ -1308,7 +1319,7 @@ window.viewer = { THREE, heightAt, camera, controls, scene, islandCentre, buildi
   trees: { u: treeU, v: treeV, onRoads: roadTreeCount, hidden: () => treeHiddenMask }, roads: roadData, roadSys, grass, sight, buildingInfo };
 
 setSunDay(196);
-setTreeDist(3000);
+setTreeDist(8000);
 setView("island");
 updateTerrainLOD();
 $("loading").style.display = "none";

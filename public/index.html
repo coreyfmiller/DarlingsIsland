@@ -30,6 +30,7 @@
     <label><input type="checkbox" id="show-trees" checked /> Trees</label>
     <label><input type="checkbox" id="show-buildings" checked /> Buildings</label>
     <label><input type="checkbox" id="show-shadows" checked /> Shadows</label>
+    <label title="Grass blades near the camera (not drawn on the Low graphics setting). Turning it off speeds things up"><input type="checkbox" id="show-grass" checked /> Grass</label>
     <label><input type="checkbox" id="show-water" checked /> Water</label>
     <label title="The aerial photos were taken in spring flood; this paints the mapped marsh in summer greens"><input type="checkbox" id="show-marsh" checked /> Green marsh</label>
     <label title="Low, open shoreline next to wide water, found from the LiDAR. Under water in the spring photos, sand in summer"><input type="checkbox" id="show-beach" checked /> Beaches</label>
@@ -72,7 +73,7 @@
     </label>
     <div id="flood-info" class="sub" hidden></div>
     <label class="slider">Tree draw distance <span id="treedist-label"></span>
-      <input type="range" id="tree-distance" min="500" max="8000" step="250" value="3000" />
+      <input type="range" id="tree-distance" min="500" max="8000" step="250" value="8000" />
     </label>
 
     <div class="row graphics-row">
