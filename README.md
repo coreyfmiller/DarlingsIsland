@@ -74,7 +74,12 @@ hide while you drive.
   all around, so not in a marsh pool. It
   faces the longest clear run of water. Switching between the boat and a land vehicle while driving
   moves you to water or the nearest road. The river surface is hidden inside the hull, so it
-  doesn't show through the floor when the stern squats. R puts the boat back in open water.
+  doesn't show through the floor when the stern squats.
+- Sound (`public/sound.js`, the Sound checkbox or N, remembered): made live in the browser with
+  Web Audio, no recordings. Truck: a V8 note that follows the rpm of a 6-speed automatic (it drops
+  at each shift), tyre noise that gets rougher off-road, and wind with speed. Boat: three outboards
+  slightly out of tune with each other so they beat, gear whine, hull slap and spray with speed,
+  and lapping water at idle. A thump when you hit something. R puts the boat back in open water.
 - Boat handling: up to about 85 km/h (0 to 50 in about 4 s), turns wider than the truck, reverse 8 km/h, S slows it by reversing the prop. It steers
   better with speed, slides a little through turns, lifts its bow getting onto the plane, leans into
   turns and leaves a wake. It floats at the normal river level, needs 0.3 m of water (the river bed
@@ -88,6 +93,7 @@ hide while you drive.
 | Steer | A D or Left Right | Left stick |
 | Handbrake | Space | A |
 | Camera: chase, driver, overhead | C | Y |
+| Sound on / off | N | |
 | Reset (back on the wheels at the nearest free spot) | R | X |
 | Look around | Drag the mouse (eases back after 2.5 s) | Right stick |
 | Chase camera distance | Mouse wheel | |

@@ -7,7 +7,7 @@
 // Not a physics simulation: there's no suspension, sliding or tipping over.
 //
 // Controls (keyboard): W / Up accelerate, S / Down brake then reverse, A D / Left Right steer,
-// Space handbrake, C camera, R reset, Esc exit. Mouse: drag to look around, wheel to zoom the
+// Space handbrake, C camera, R reset, N sound on/off, Esc exit. Mouse: drag to look around, wheel to zoom the
 // chase camera. Game controller (standard layout): RT accelerate, LT brake / reverse, left stick
 // steer, right stick look, A handbrake, Y camera, X reset, View / Back exit.
 //
@@ -19,6 +19,7 @@
 
 import { buildPickup } from "./truck.js";
 import { buildBoat, HELM } from "./boat.js";
+import { makeSound } from "./sound.js";
 
 export const VEHICLES = {
   pickup:  { name: "Pickup truck", len: 5.6, wid: 2.0, wheelbase: 3.5, track: 1.85, wheelR: 0.42, clearance: 0.25,
@@ -44,6 +45,17 @@ export function initDrive(ctx) {
   let vehicle = null, wheels = [], model = null;
   const keys = new Set();
   let savedNear = camera.near, savedFar = camera.far;
+  // Engine, tyre, wind and water sound (sound.js). The Sound checkbox is remembered between visits;
+  // it goes quiet while the tab is hidden.
+  const sound = makeSound();
+  const soundBox = $("drive-sound");
+  if (soundBox) {
+    soundBox.checked = localStorage.getItem("darlings-sound") !== "0";
+    soundBox.onchange = () => { localStorage.setItem("darlings-sound", soundBox.checked ? "1" : "0"); sound.setEnabled(soundBox.checked && !document.hidden); };
+  }
+  const soundOn = () => (soundBox ? soundBox.checked : true);
+  document.addEventListener("visibilitychange", () => sound.setEnabled(soundOn() && !document.hidden));
+  const soundKind = () => (spec.water ? "boat" : "truck");
 
   // ----------------------------------------------------------------------------------------------
   // Obstacles: spatial hashes of building footprints, trees and road segments.
@@ -289,6 +301,8 @@ export function initDrive(ctx) {
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
     const startMsg = place(u, v, Math.atan2(dir.z, dir.x));
+    sound.setEnabled(soundOn());
+    sound.start(soundKind());
     car.odo = 0; car.time = 0;
     lookYaw = 0; lookPitch = 0; camMode = "chase";
     active = true;
@@ -305,6 +319,7 @@ export function initDrive(ctx) {
     if (!active) return;
     active = false;
     keys.clear();
+    sound.stop();
     vehicle.visible = false;
     camera.near = savedNear; camera.far = savedFar; camera.updateProjectionMatrix();
     // Back to the map view, looking at where the vehicle stopped.
@@ -325,6 +340,7 @@ export function initDrive(ctx) {
     const wasWater = !!spec.water;
     setVehicle($("drive-vehicle").value);
     vehicle.visible = true;
+    sound.start(soundKind());
     if (!!spec.water !== wasWater || blockedAt(car.u, car.v, car.heading)) flash(place(car.u, car.v, car.heading), 4000);
     placeCamera(1);
   };
@@ -334,7 +350,7 @@ export function initDrive(ctx) {
   // ----------------------------------------------------------------------------------------------
   // Input
 
-  const DRIVE_KEYS = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", " ", "c", "r", "escape", "shift"]);
+  const DRIVE_KEYS = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", " ", "c", "r", "n", "escape", "shift"]);
   window.addEventListener("keydown", (e) => {
     if (!active) return;
     const k = e.key.toLowerCase();
@@ -346,6 +362,7 @@ export function initDrive(ctx) {
     if (k === "escape") exit();
     else if (k === "c") cycleCamera();
     else if (k === "r") reset();
+    else if (k === "n") { if (soundBox) { soundBox.checked = !soundBox.checked; soundBox.onchange(); } flash(soundOn() ? "Sound on" : "Sound off"); }
     else keys.add(k);
   }, true);
   window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); }, true);
@@ -486,7 +503,7 @@ export function initDrive(ctx) {
 
     const hit = Math.abs(speed) > 0.01 ? blockedAt(nu, nv, heading) : null;
     if (hit) {
-      if (Math.abs(car.speed) > 2) flash(`Bump: ${hit.toLowerCase()}`);
+      if (Math.abs(car.speed) > 2) { flash(`Bump: ${hit.toLowerCase()}`); sound.bump(Math.abs(car.speed) / 12); }
       else if (performance.now() > messageUntil) flash(hit === "Water too deep" ? "Water too deep to drive through" : `Blocked: ${hit.toLowerCase()}`);
       car.speed = -car.speed * 0.2;
       // Still allow turning on the spot-ish when nudged against something.
@@ -522,6 +539,7 @@ export function initDrive(ctx) {
       model.setLights({ brake: braking, reverse: car.speed < -0.2 });
     }
 
+    sound.update({ speed: car.speed, throttle, brake, surface, top });
     // Keep the map's systems (terrain detail, trees, shadows) centred on the vehicle.
     controls.target.set(toX(car.u), car.y, toZ(car.v));
     placeCamera(1 - Math.exp(-dt * 6));
@@ -560,7 +578,7 @@ export function initDrive(ctx) {
     const nv = car.v + (Math.sin(heading) * fwd + Math.cos(heading) * side) * dt;
     const hit = Math.hypot(fwd, side) > 0.01 ? blockedAt(nu, nv, heading) : null;
     if (hit) {
-      if (Math.abs(fwd) > 2) flash(`Bump: ${hit.toLowerCase()}`);
+      if (Math.abs(fwd) > 2) { flash(`Bump: ${hit.toLowerCase()}`); sound.bump(Math.abs(fwd) / 12); }
       else if (performance.now() > messageUntil) flash(hit === "Too shallow" ? "Too shallow: the motor would hit bottom" : hit === "Shore" ? "Aground: that's the shore" : hit);
       car.speed = -fwd * 0.15; car.side = 0;
       if (!blockedAt(car.u, car.v, heading)) car.heading = heading;
@@ -586,6 +604,7 @@ export function initDrive(ctx) {
     model.setSpeed(car.speed);
     surface = "Open water";
     roadNow = null; gradeNow = 0; rollNow = car.roll;
+    sound.update({ speed: car.speed, throttle, brake, surface, top });
     controls.target.set(toX(car.u), car.y, toZ(car.v));
     placeCamera(1 - Math.exp(-dt * 6));
     updateHud();
@@ -657,7 +676,7 @@ export function initDrive(ctx) {
     get active() { return active; },
     update, enter, exit,
     // For tests and the console.
-    get state() { return { ...car, surface, camMode, grade: gradeNow, vehicle: spec.name, message: performance.now() < messageUntil ? message : "" }; },
+    get state() { return { ...car, surface, camMode, grade: gradeNow, vehicle: spec.name, message: performance.now() < messageUntil ? message : "", sound: sound.state }; },
     teleport(u, v, heading) { car.u = u; car.v = v; car.heading = heading; car.speed = 0; car.side = 0; car.y = spec.water ? waterLevel : ground(u, v); },
     place: (u, v, heading) => place(u, v, heading),
     blockedAt, ground,

@@ -88,6 +88,7 @@ export function buildBoat({ colour = 0x1f3a5a } = {}) {
   add(topGeo, topside);
   add(botGeo, bottom);
   add(topGeo, inner, { shadow: false }); // the same skin seen from inside
+  add(botGeo, inner, { shadow: false }); // and the bottom, so nothing under the deck shows through
   // Boot stripe along the topsides and a rub rail at the gunwale.
   {
     const sp = [];
@@ -113,8 +114,9 @@ export function buildBoat({ colour = 0x1f3a5a } = {}) {
 
   // Deck at y = DECK, out to where the sides pass that height.
   const DECK = 0.3;
+  // Half-width of the hull at height y, from the right-hand side of the section (keel, chine, gunwale).
   const widthAt = (s, y) => {
-    const [, chine, keel, , gun] = s.pts;
+    const [, , keel, chine, gun] = s.pts;
     const lerp = (a, b) => (b[1] === a[1] ? Math.abs(a[2]) : Math.abs(a[2] + ((y - a[1]) / (b[1] - a[1])) * (b[2] - a[2])));
     if (y <= keel[1]) return 0;
     if (y <= chine[1]) return lerp(keel, chine);
