@@ -1,12 +1,4 @@
 node_modules/
 cache/
-# Large generated data (rebuild with npm run fetch / npm run build; also in the full backups)
-public/data/imagery/
-public/data/terrain.bin
-public/data/trees.bin
-public/data/overview.jpg
-public/data/landclass.png
-public/data/shore.bin
-public/data/imagery-hd/
-public/data/ground.png
-public/textures/
+# public/ is committed in full, built data included, so it can be served as a static site (Vercel).
+# Raw downloads stay in cache/ (npm run fetch); npm run build regenerates public/data from them.

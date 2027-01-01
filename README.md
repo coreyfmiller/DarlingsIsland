@@ -195,7 +195,9 @@ The frame rate shows next to it. You can also open `http://localhost:8080/?quali
 
 ## Rebuilding the data
 
-The processed files in `public/data` (about 86 MB) are already built. To regenerate them (about
+The processed files in `public/data` are already built and committed, so `public/` is a complete
+static site. `vercel.json` tells Vercel to serve it as is and skip `npm run build`, which needs the
+local `cache/` downloads. To regenerate them (about
 402 MB is cached in `cache/`):
 
 ```powershell
@@ -216,8 +218,10 @@ make the viewer slower.
 ## Licences
 
 - Elevation: Natural Resources Canada, Open Government Licence - Canada.
-- Aerial photos and building footprints, water bodies: Government of New Brunswick (GeoNB). Check
-  GeoNB's terms before publishing or using commercially.
+- Aerial photos, building footprints, roads (NBRN), water bodies, land cover and property maps:
+  Government of New Brunswick (GeoNB / Service New Brunswick), Open Government Licence - New Brunswick
+  (https://www.gnb.ca/en/campaign/geonb/open-government-license.html). Publishing and commercial use
+  are allowed with the attribution shown in the viewer.
 - Ground textures: ambientCG (ambientcg.com), CC0. Water normal map: three.js examples, MIT.
 - three.js: MIT licence.
 - Driveways: © OpenStreetMap contributors, Open Database Licence (openstreetmap.org/copyright).
