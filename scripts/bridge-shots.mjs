@@ -18,6 +18,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 await page.goto("http://localhost:8080/" + (process.env.MARSH === "0" ? "" : ""), { waitUntil: "networkidle0", timeout: 300000 });
 await page.waitForFunction(() => document.getElementById("loading").style.display === "none", { timeout: 300000 });
 if (process.env.MARSH === "0") await page.evaluate(() => { const c = document.getElementById("show-marsh"); c.checked = false; c.dispatchEvent(new Event("change")); });
+if (process.env.BEACH === "0") await page.evaluate(() => { const c = document.getElementById("show-beach"); c.checked = false; c.dispatchEvent(new Event("change")); });
 if (process.env.NOROADS) await page.evaluate(() => { window.viewer.roadSys.group.visible = false; });
 console.log("deck", await page.evaluate(() => [window.viewer.roadSys.surfaceAt(2108, 5588), window.viewer.heightAt(2108, 5588)]));
 const place = (s) => page.evaluate((s) => {
@@ -35,6 +36,8 @@ const V = {
   driveway: { cu: 1285, cv: 5680, ch: 12, tu: 1263, tv: 5658 },
   nemarsh: { cu: 5300, cv: 1400, ch: 160, tu: 5000, tv: 600 },
   semarsh: { cu: 2900, cv: 6200, ch: 120, tu: 2700, tv: 5300 },
+  beach1: { cu: 3260, cv: 4840, ch: 22, tu: 3110, tv: 4700 },
+  beach2: { cu: 3760, cv: 3080, ch: 25, tu: 3650, tv: 2940 },
   far: { cu: 2600, cv: 6900, ch: 600, tu: 3000, tv: 3600 },
 };
 for (const v of views) {

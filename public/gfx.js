@@ -19,7 +19,7 @@ export function pickQuality() {
 }
 
 // Land classes in ground.png (see scripts/groundinfo.mjs).
-export const CLASS = { WATER: 0, WET: 1, BUILT: 2, ROAD: 3, TREED: 4, STEEP: 5, FARM_FLAT: 6, FARM_GENTLE: 7, FARM_MODERATE: 8 };
+export const CLASS = { WATER: 0, WET: 1, BUILT: 2, ROAD: 3, TREED: 4, STEEP: 5, FARM_FLAT: 6, FARM_GENTLE: 7, FARM_MODERATE: 8, BEACH: 9 };
 // Detail texture layers (public/textures/<name>_color.jpg / _normal.jpg), with tile size in metres.
 export const DETAIL = [
   { name: "grass", tile: 2.5 }, { name: "meadow", tile: 4 }, { name: "forest", tile: 3 }, { name: "dirt", tile: 4 },
@@ -98,6 +98,7 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
     detailTile: { value: DETAIL.map((d) => 1 / d.tile) },
     waterLevel: { value: waterLevel },
     marshGreen: { value: 1 }, // 1 = recolour mapped wetland in summer greens, 0 = raw photo
+    beachSand: { value: 1 }, // 1 = paint detected beaches as sand, 0 = raw photo
   };
   const useDetail = !!detail && quality.detail;
   patch.uniforms = uniforms;
@@ -119,6 +120,7 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
         uniform vec2 groundRes;
         uniform float waterLevel;
         uniform float marshGreen;
+        uniform float beachSand;
         #ifdef USE_DETAIL
         uniform highp sampler2DArray detailCol;
         uniform highp sampler2DArray detailNrm;
@@ -184,6 +186,23 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
               luma = dot(photo, vec3(0.299, 0.587, 0.114));
             }
           }
+          // Beaches (detected in groundinfo.mjs): under spring flood water in the photos, sand and
+          // gravel in summer. Light tan, keeping a little of the photo's light and dark pattern.
+          if (beachSand > 0.0) {
+            float bW = 0.0;
+            for (int k = 0; k < 5; k++) {
+              ivec2 o = k == 0 ? ivec2(0) : k == 1 ? ivec2(1, 0) : k == 2 ? ivec2(-1, 0) : k == 3 ? ivec2(0, 1) : ivec2(0, -1);
+              int rk = int(texelFetch(groundTex, clamp(gPix + o, ivec2(0), ivec2(groundRes) - 1), 0).r * 255.0 + 0.5);
+              bW += (rk - (rk / 16) * 16) == ${CLASS.BEACH} ? 0.2 : 0.0;
+            }
+            if (bW > 0.0) {
+              float n = gNoise(vWorld.xz * 0.07) * 0.6 + gNoise(vWorld.xz * 0.9) * 0.4;
+              vec3 sand = mix(vec3(0.30, 0.245, 0.16), vec3(0.42, 0.35, 0.235), n);
+              sand *= 0.85 + 0.3 * smoothstep(0.02, 0.25, luma);
+              photo = mix(photo, sand, smoothstep(0.0, 0.8, bW) * beachSand);
+              luma = dot(photo, vec3(0.299, 0.587, 0.114));
+            }
+          }
           diffuseColor.rgb = photo;
 
           #ifdef USE_DETAIL
@@ -216,6 +235,11 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
               for (int i = 0; i < ${DETAIL.length}; i++) gLayerW[i] *= 0.4;
               gLayerW[${LAYER.asphalt}] += 0.45;
               gLayerW[${LAYER.gravel}] += 0.15;
+            }
+            if (gClass == ${CLASS.BEACH} && beachSand > 0.5) {
+              for (int i = 0; i < ${DETAIL.length}; i++) gLayerW[i] *= 0.2;
+              gLayerW[${LAYER.gravel}] += 0.35;
+              gLayerW[${LAYER.dirt}] += 0.45;
             }
 
             vec3 det = vec3(0.0), avg = vec3(0.0);

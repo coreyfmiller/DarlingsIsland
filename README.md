@@ -186,6 +186,11 @@ The frame rate shows next to it. You can also open `http://localhost:8080/?quali
 - Green marsh (on by default, checkbox in the panel): the aerial photos were taken in spring flood,
   so mapped wetland shows as brown dead grass and grey flood water. It is recoloured in summer greens,
   keeping the photo's light and dark pattern.
+- Beaches (on by default, checkbox): low, gently sloping open shoreline next to wide water is painted
+  as sand, with no grass on it. Found in `scripts/groundinfo.mjs` (land class 9): 0 to 1.5 m above the
+  water, within 16 m of it, slope under 12 %, no LiDAR canopy, not wetland, yard or road, and facing a
+  bay or channel at least about 80 m across (so marsh pools don't count). About 5 ha, mostly on points
+  and the spit at the south end of the bay. It is a guess from the terrain shape, not mapped beach.
 - Ground: close up, the photo is mixed with detail textures (grass, meadow, forest floor, dirt,
   gravel, rock) chosen from the land class, plus shading from the terrain.
 - Grass: blades near the camera on open ground, coloured from the photo, moving in the wind.

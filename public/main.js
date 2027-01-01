@@ -1040,6 +1040,14 @@ $("show-marsh").onchange = (e) => {
   patchTerrain.uniforms.marshGreen.value = e.target.checked ? 1 : 0;
   localStorage.setItem("darlings-marsh", e.target.checked ? "1" : "0");
 };
+// Beaches (gfx.js terrain shader, grass kept off them), remembered between visits.
+$("show-beach").checked = localStorage.getItem("darlings-beach") !== "0";
+patchTerrain.uniforms.beachSand.value = $("show-beach").checked ? 1 : 0;
+$("show-beach").onchange = (e) => {
+  patchTerrain.uniforms.beachSand.value = e.target.checked ? 1 : 0;
+  localStorage.setItem("darlings-beach", e.target.checked ? "1" : "0");
+  grass?.refresh();
+};
 $("time").oninput = (e) => setTimeOfDay(+e.target.value);
 $("date").oninput = (e) => setSunDay(+e.target.value);
 // Flood level: raises the river surface to see what goes under water. Only the picture changes; drive
@@ -1277,7 +1285,8 @@ let grass = null;
 if (Q.grass > 0) {
   const gc = groundClasses(groundTex.image);
   // Density by land class: water, wetland, built/yard, road, treed, steep, farm (flat, gentle, moderate).
-  const CLASS_DENSITY = [0, 0.9, 0.75, 0, 0.12, 0.35, 1, 1, 1];
+  // Beaches (9) are bare when painted as sand, otherwise like a yard.
+  const CLASS_DENSITY = [0, 0.9, 0.75, 0, 0.12, 0.35, 1, 1, 1, 0];
   const areaIdx = (k) => areaKeys.indexOf(k) + 1;
   const PAINT_DENSITY = { [areaIdx("farmland")]: 0.35, [areaIdx("garden")]: 0.25, [areaIdx("pond")]: 0 };
   const allowAt = (u, v) => {
@@ -1285,7 +1294,9 @@ if (Q.grass > 0) {
     const pr = overlayData[Math.floor(v / OVERLAY_CELL) * overlayCols + Math.floor(u / OVERLAY_CELL)];
     if (pr >= 128) return PAINT_DENSITY[pr - 128] ?? 1; // cleared by the planner
     const i = Math.min(gc.w - 1, Math.floor((u / W) * gc.w)), j = Math.min(gc.h - 1, Math.floor((v / H) * gc.h));
-    return CLASS_DENSITY[gc.cls[j * gc.w + i]] ?? 0;
+    const cls = gc.cls[j * gc.w + i];
+    if (cls === 9) return patchTerrain.uniforms.beachSand.value > 0 ? 0 : 0.75;
+    return CLASS_DENSITY[cls] ?? 0;
   };
   grass = makeGrass({ radius: Q.grass, density: Q.grassDensity, W, H, heightAt, toX, toZ, allowAt, overviewImage: overviewTex.image, windTime });
   scene.add(grass.mesh);
