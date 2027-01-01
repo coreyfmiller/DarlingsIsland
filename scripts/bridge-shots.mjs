@@ -33,6 +33,8 @@ const V = {
   marsh: { cu: 2250, cv: 6100, ch: 70, tu: 1500, tv: 5700 },
   top: { cu: 2097, cv: 5590, ch: 75, tu: 2097, tv: 5576 },
   driveway: { cu: 1285, cv: 5680, ch: 12, tu: 1263, tv: 5658 },
+  nemarsh: { cu: 5300, cv: 1400, ch: 160, tu: 5000, tv: 600 },
+  semarsh: { cu: 2900, cv: 6200, ch: 120, tu: 2700, tv: 5300 },
   far: { cu: 2600, cv: 6900, ch: 600, tu: 3000, tv: 3600 },
 };
 for (const v of views) {

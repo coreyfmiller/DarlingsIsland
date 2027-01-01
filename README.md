@@ -162,7 +162,7 @@ estimate (`scripts/farmland.mjs`). Property lines are for reference and are not 
 | Ground colour | GeoNB aerial photo basemap | About 0.5 m per pixel. Taken in early spring, so grass is brown. |
 | Buildings | GeoNB building footprints (LiDAR-derived, 2018) | Heights and roof shape (gable, hip, flat) estimated from the LiDAR surface model, ignoring trees over the roof, capped at GeoNB's building top and by size (under 40 m�: one storey). Windows are not drawn on these buildings because their use (house, barn, shed) isn't known. Click a building for its ID and location, and flag wrong ones. Roof colour sampled from the photos. Wall colours are not known, so they are assigned from a palette. |
 | Trees | LiDAR canopy height (surface model minus terrain) | One tree per canopy peak over 3 m. Conifer or hardwood is guessed from photo colour (leaf-off photos: green means conifer). Tree shapes are generic. |
-| Water | GeoNB hydrographic network water bodies | River surface drawn at the LiDAR water level (about 0.45 m). |
+| Water | GeoNB hydrographic network water bodies | River surface drawn at the LiDAR water level (about 0.45 m). Inside the water polygons, ground is pushed under water only where the LiDAR is at river level or dead flat (open water); raised marsh stays land, since the polygons were traced at high water. |
 | Property lines | Service New Brunswick parcels (GeoNB) | 1,709 parcels in the map, 277 on the island. |
 | Driveways | OpenStreetMap (highway=service) | 238 mapped driveways and lanes (13 km), drawn as gravel unless tagged paved. Driveways nobody has mapped in OSM still show as grass. |
 

@@ -169,11 +169,35 @@ const waterMask = new Uint8Array(W * H);
       }
     }
   }
-  for (let k = 0; k < dtm.length; k++) {
-    if (waterMask[k] && dtm[k] < 2.5) { dtm[k] = Math.min(dtm[k], waterLevel - 0.8); dsm[k] = dtm[k]; pushed++; }
-    else waterMask[k] = 0;
+  // The polygons were drawn from flood-season photos in places, so they take in marsh that is dry in
+  // summer. Only push down what the LiDAR shows as water: already at river level, or dead flat
+  // (survey software flattens water surfaces; marsh ground varies by 5-10 cm within a few metres).
+  // Decided on the untouched heights first, then a 3x3 majority vote removes speckle.
+  const FLAT = 0.02; // standard deviation over 5 x 5 m that counts as a flattened water surface
+  const isWater = new Uint8Array(W * H);
+  for (let y = 2; y < H - 2; y++) {
+    for (let x = 2; x < W - 2; x++) {
+      const k = y * W + x;
+      if (!waterMask[k] || !(dtm[k] < 2.5)) continue;
+      if (dtm[k] < waterLevel + 0.1) { isWater[k] = 1; continue; }
+      let s = 0, s2 = 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const d = dtm[k + dy * W + dx]; s += d; s2 += d * d; }
+      const m = s / 25;
+      if (s2 / 25 - m * m < FLAT * FLAT) isWater[k] = 1;
+    }
   }
-  console.log(`River mask: ${(pushed / 1e6).toFixed(2)} km2 pushed below water`);
+  let keptMarsh = 0;
+  for (let y = 1; y < H - 1; y++) {
+    for (let x = 1; x < W - 1; x++) {
+      const k = y * W + x;
+      if (!waterMask[k] || !(dtm[k] < 2.5)) { waterMask[k] = 0; continue; }
+      let n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) n += isWater[k + dy * W + dx];
+      if (n >= 5) { dtm[k] = Math.min(dtm[k], waterLevel - 0.8); dsm[k] = dtm[k]; pushed++; }
+      else { waterMask[k] = 0; keptMarsh++; }
+    }
+  }
+  console.log(`River mask: ${(pushed / 1e6).toFixed(2)} km2 pushed below water, ${(keptMarsh / 1e4).toFixed(0)} ha inside the outlines kept as land`);
 }
 
 // ---------------------------------------------------------------------------------------------
