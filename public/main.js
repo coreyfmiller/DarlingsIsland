@@ -1178,7 +1178,7 @@ renderer.domElement.addEventListener("wheel", (e) => {
 // Drive mode. Entering it leaves edit mode and the measure tool; the map panels hide while driving.
 for (const [key, v] of Object.entries(VEHICLES)) $("drive-vehicle").add(new Option(v.name, key));
 const drive = initDrive({
-  THREE, scene, camera, controls, renderer, $, W, H, toX, toZ, heightAt: roadSys.surfaceAt, waterLevel: meta.waterLevel,
+  THREE, scene, camera, controls, renderer, $, W, H, toX, toZ, heightAt: roadSys.surfaceAt, terrainHeightAt: heightAt, waterLevel: meta.waterLevel,
   existing: buildingData, roads: roadData,
   trees: { count: TREE_COUNT, u: treeU, v: treeV, hidden: () => treeHiddenMask },
   plannedFootprints: () => planner.footprints(),

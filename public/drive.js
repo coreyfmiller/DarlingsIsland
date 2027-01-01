@@ -10,8 +10,15 @@
 // Space handbrake, C camera, R reset, Esc exit. Mouse: drag to look around, wheel to zoom the
 // chase camera. Game controller (standard layout): RT accelerate, LT brake / reverse, left stick
 // steer, right stick look, A handbrake, Y camera, X reset, View / Back exit.
+//
+// Where it starts: land vehicles go on the nearest road (NB Road Network) to the centre of the
+// view, in the right-hand lane, facing the way of the road closest to the camera's direction. The
+// boat goes in the nearest open water (at least about 20 m across, so not a marsh pool), facing
+// the longest clear run of water. The boat floats at the river level, runs aground where the
+// terrain is within its 0.3 m draft of the surface, and passes under bridges.
 
 import { buildPickup } from "./truck.js";
+import { buildBoat } from "./boat.js";
 
 export const VEHICLES = {
   pickup:  { name: "Pickup truck", len: 5.6, wid: 2.0, wheelbase: 3.5, track: 1.85, wheelR: 0.42, clearance: 0.25,
@@ -20,7 +27,9 @@ export const VEHICLES = {
              road: 70, offroad: 55, accel: 5.0, brake: 8, climb: 1.0, colour: 0x2f5d2a },
   tractor: { name: "Farm tractor", len: 4.2, wid: 2.2, wheelbase: 2.5, track: 1.9, wheelR: 0.8, clearance: 0.4,
              road: 40, offroad: 30, accel: 2.0, brake: 6, climb: 0.6, colour: 0x2e7d32 },
+  boat:    { name: "Boat (16 ft, outboard)", len: 4.9, wid: 1.9, water: true, top: 45, accel: 2.2, brake: 2.6, colour: 0x2f4a36 },
 };
+const DRAFT = 0.3; // boat: metres of water it needs under it
 const G = 9.81;
 const WADE = 0.2; // metres below the waterline that still count as shallow edge
 const CAMERAS = ["chase", "driver", "top"];
@@ -28,9 +37,10 @@ const CAMERA_NAMES = { chase: "Chase", driver: "Driver", top: "Overhead" };
 
 export function initDrive(ctx) {
   const { THREE, scene, camera, controls, renderer, $, W, H, toX, toZ, heightAt, waterLevel } = ctx;
+  const terrain = ctx.terrainHeightAt ?? heightAt; // bare terrain, without bridge decks (for the boat)
   let active = false;
   let spec = VEHICLES.pickup;
-  const car = { u: 0, v: 0, heading: 0, speed: 0, steer: 0, y: 0, odo: 0, time: 0 };
+  const car = { u: 0, v: 0, heading: 0, speed: 0, side: 0, steer: 0, y: 0, odo: 0, time: 0, pitch: 0, roll: 0 };
   const smoothUp = new THREE.Vector3(0, 1, 0);
   let camMode = "chase";
   let camDist = 12, lookYaw = 0, lookPitch = 0, lastLook = 0;
@@ -121,6 +131,13 @@ export function initDrive(ctx) {
   function blockedAt(u, v, heading) {
     if (u < 2 || v < 2 || u > W - 2 || v > H - 2) return "Edge of the map";
     const pts = outline(u, v, heading);
+    if (spec.water) {
+      for (const [pu, pv] of pts) {
+        const g = terrain(pu, pv);
+        if (g > waterLevel - DRAFT) return g > waterLevel ? "Shore" : "Too shallow";
+      }
+      return null;
+    }
     for (const [pu, pv] of pts) {
       const key = cellOf(pu, pv);
       for (const i of existingGrid.get(key) ?? []) if (inRing(pu, pv, existingRings[i])) return "Building";
@@ -161,6 +178,89 @@ export function initDrive(ctx) {
     return [u, v];
   }
 
+  // Land vehicles: nearest road point that is clear, in the right-hand lane, heading along the road
+  // in the direction closest to `heading`. Mapped roads first; OSM driveways and lanes only if no
+  // road is within 1.5 km. Falls back to the nearest free spot.
+  function roadSpotNear(u, v, heading) {
+    return roadSpotIn(u, v, heading, false) ?? roadSpotIn(u, v, heading, true) ?? (() => {
+      const [fu, fv] = freeSpotNear(u, v, heading);
+      return { u: fu, v: fv, heading, road: null, d: Math.hypot(fu - u, fv - v) };
+    })();
+  }
+  function roadSpotIn(u, v, heading, driveways) {
+    const cands = [];
+    for (const s of roadSegs) {
+      if (!!s.road.driveway !== driveways) continue;
+      const { a, b } = s, dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+      if (!len2) continue;
+      const t = Math.max(0, Math.min(1, ((u - a[0]) * dx + (v - a[1]) * dy) / len2));
+      const pu = a[0] + t * dx, pv = a[1] + t * dy;
+      cands.push({ d: Math.hypot(u - pu, v - pv), pu, pv, dir: Math.atan2(dy, dx), s });
+    }
+    cands.sort((p, q) => p.d - q.d);
+    for (const c of cands.slice(0, 400)) {
+      if (c.d > 1500) break;
+      if (c.pu < 20 || c.pv < 20 || c.pu > W - 20 || c.pv > H - 20) continue;
+      let h = c.dir;
+      if (Math.cos(h - heading) < 0) h += Math.PI;
+      const lane = c.s.road.lanes >= 2 ? 1.75 : 0; // centre of the right-hand lane
+      const lu = c.pu - Math.sin(h) * lane, lv = c.pv + Math.cos(h) * lane;
+      for (const [qu, qv] of [[lu, lv], [c.pu, c.pv]]) {
+        if (ground(qu, qv) > waterLevel && !blockedAt(qu, qv, h)) return { u: qu, v: qv, heading: h, road: c.s.road, d: c.d };
+      }
+    }
+    return null;
+  }
+  // Boat: nearest open water. The spot and eight points 10 m around it must have the draft, and
+  // the hull must fit. Heading: the direction with the longest clear water ahead, nudged toward
+  // `heading`.
+  function waterSpotNear(u, v, heading) {
+    const deep = (pu, pv) => terrain(pu, pv) < waterLevel - DRAFT - 0.1;
+    const open = (pu, pv) => {
+      if (pu < 30 || pv < 30 || pu > W - 30 || pv > H - 30 || !deep(pu, pv)) return false;
+      for (let k = 0; k < 8; k++) if (!deep(pu + Math.cos(k * Math.PI / 4) * 10, pv + Math.sin(k * Math.PI / 4) * 10)) return false;
+      return !blockedAt(pu, pv, heading);
+    };
+    let spot = open(u, v) ? [u, v] : null;
+    for (let r = 4; !spot && r < 6000; r += Math.max(4, r * 0.02)) {
+      const n = Math.max(8, Math.round(r * 1.2));
+      for (let i = 0; i < n && !spot; i++) {
+        const a = (i / n) * Math.PI * 2, pu = u + Math.cos(a) * r, pv = v + Math.sin(a) * r;
+        if (open(pu, pv)) spot = [pu, pv];
+      }
+    }
+    if (!spot) return null;
+    let best = heading, bestScore = -Infinity;
+    for (let k = 0; k < 24; k++) {
+      const h = (k / 24) * Math.PI * 2;
+      if (blockedAt(spot[0], spot[1], h)) continue;
+      let run = 0;
+      while (run < 150 && deep(spot[0] + Math.cos(h) * (run + 4), spot[1] + Math.sin(h) * (run + 4))) run += 4;
+      const score = run + 40 * Math.cos(h - heading);
+      if (score > bestScore) { bestScore = score; best = h; }
+    }
+    return { u: spot[0], v: spot[1], heading: best, d: Math.hypot(spot[0] - u, spot[1] - v) };
+  }
+  // Puts the current vehicle at its starting spot near (u, v); returns a message for the HUD.
+  function place(u, v, heading) {
+    const away = (d) => (d < 15 ? "" : ` ${d < 1000 ? `${Math.round(d / 10) * 10} m` : `${(d / 1000).toFixed(1)} km`} from the view centre`);
+    let msg;
+    if (spec.water) {
+      const w = waterSpotNear(u, v, heading);
+      if (w) { car.u = w.u; car.v = w.v; car.heading = w.heading; msg = `Launched in the nearest open water${away(w.d)}.`; }
+      else { [car.u, car.v] = [u, v]; car.heading = heading; msg = "No open water found."; }
+    } else {
+      const r = roadSpotNear(u, v, heading);
+      car.u = r.u; car.v = r.v; car.heading = r.heading;
+      msg = r.road ? `On ${r.road.driveway ? `a ${(r.road.name ?? "driveway").toLowerCase()}` : r.road.name ? titleCase(r.road.name) : "the nearest road"}${away(r.d)}.` : "No road nearby: parked at the nearest clear spot.";
+    }
+    car.speed = 0; car.side = 0; car.steer = 0; car.pitch = 0; car.roll = 0;
+    car.y = spec.water ? waterLevel : ground(car.u, car.v);
+    smoothUp.set(0, 1, 0);
+    return msg;
+  }
+  const titleCase = (s) => s.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+
   // ----------------------------------------------------------------------------------------------
   // Vehicle models (simple boxes and cylinders), built along +x with the wheels on y = 0.
 
@@ -171,6 +271,11 @@ export function initDrive(ctx) {
       // Detailed model (truck.js).
       model = buildPickup({ colour: s.colour });
       wheels = model.wheels;
+      return model.group;
+    }
+    if (key === "boat") {
+      model = buildBoat({ colour: s.colour });
+      wheels = [];
       return model.group;
     }
     const g = new THREE.Group();
@@ -242,15 +347,12 @@ export function initDrive(ctx) {
     setVehicle($("drive-vehicle").value);
     plannedRings = ctx.plannedFootprints();
     plannedGrid = bucketRings(plannedRings);
-    // Start at the centre of the view, facing the way the camera faces.
+    // Start near the centre of the view (road or open water), facing about the way the camera faces.
     const u = controls.target.x + W / 2, v = controls.target.z + H / 2;
     const dir = new THREE.Vector3();
     camera.getWorldDirection(dir);
-    car.heading = Math.atan2(dir.z, dir.x);
-    [car.u, car.v] = freeSpotNear(u, v, car.heading);
-    car.speed = 0; car.steer = 0; car.odo = 0; car.time = 0;
-    car.y = ground(car.u, car.v);
-    smoothUp.set(0, 1, 0);
+    const startMsg = place(u, v, Math.atan2(dir.z, dir.x));
+    car.odo = 0; car.time = 0;
     lookYaw = 0; lookPitch = 0; camMode = "chase";
     active = true;
     vehicle.visible = true;
@@ -259,7 +361,7 @@ export function initDrive(ctx) {
     camera.near = 0.1; camera.updateProjectionMatrix(); // see things close to the vehicle; far stays (sky dome)
     document.body.classList.add("driving");
     $("drive-hud").hidden = false;
-    flash(`${spec.name}. W to drive, Esc to exit.`, 4000);
+    flash(`${spec.name}. ${startMsg} W to ${spec.water ? "go" : "drive"}, Esc to exit.`, 5000);
     placeCamera(1);
   }
   function exit() {
@@ -280,7 +382,15 @@ export function initDrive(ctx) {
   }
   $("drive-btn").onclick = enter;
   $("drive-exit").onclick = exit;
-  $("drive-vehicle").onchange = () => { if (active) { setVehicle($("drive-vehicle").value); vehicle.visible = true; } };
+  // Switching between the boat and a land vehicle while driving moves to water / the nearest road.
+  $("drive-vehicle").onchange = () => {
+    if (!active) return;
+    const wasWater = !!spec.water;
+    setVehicle($("drive-vehicle").value);
+    vehicle.visible = true;
+    if (!!spec.water !== wasWater || blockedAt(car.u, car.v, car.heading)) flash(place(car.u, car.v, car.heading), 4000);
+    placeCamera(1);
+  };
 
   function flash(text, ms = 1500) { message = text; messageUntil = performance.now() + ms; }
 
@@ -312,6 +422,7 @@ export function initDrive(ctx) {
   }
   // R: put the vehicle back on its wheels at the nearest free spot, stopped.
   function reset() {
+    if (spec.water) { flash(place(car.u, car.v, car.heading)); return; }
     [car.u, car.v] = freeSpotNear(car.u, car.v, car.heading);
     car.speed = 0;
     smoothUp.set(0, 1, 0);
@@ -362,6 +473,7 @@ export function initDrive(ctx) {
   function update(dt) {
     if (!active) return;
     dt = Math.min(dt, 0.05);
+    if (spec.water) { updateBoat(dt); return; }
     const pad = readPad();
     const up = keys.has("w") || keys.has("arrowup"), down = keys.has("s") || keys.has("arrowdown");
     const left = keys.has("a") || keys.has("arrowleft"), right = keys.has("d") || keys.has("arrowright");
@@ -479,6 +591,68 @@ export function initDrive(ctx) {
     updateHud();
   }
 
+  // Boat: thrust along the hull, water drag, and a sideways slide that the keel damps out, so it
+  // carries a little drift through turns. It steers better with speed (and a bit from prop wash
+  // when slow), squats and lifts its bow as it gets on the plane, and leans into turns.
+  function updateBoat(dt) {
+    const pad = readPad();
+    let throttle = keys.has("w") || keys.has("arrowup") ? 1 : 0, brake = keys.has("s") || keys.has("arrowdown") ? 1 : 0;
+    let steerIn = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
+    let hold = keys.has(" ");
+    if (pad) { throttle = Math.max(throttle, pad.throttle); brake = Math.max(brake, pad.brake); if (pad.steer) steerIn = pad.steer; hold ||= pad.handbrake; }
+    if (hold) { throttle = 0; brake = car.speed > 0.3 ? 1 : 0; }
+    const steerRate = steerIn ? 2.0 : 3;
+    car.steer += Math.max(-steerRate * dt, Math.min(steerRate * dt, steerIn - car.steer));
+    const v = car.speed, top = spec.top / 3.6, reverseTop = 8 / 3.6;
+    let a = -(0.12 * Math.sign(v) + 0.06 * v + (spec.accel / (top * top)) * v * Math.abs(v)); // drag; full throttle balances at top speed
+    if (throttle > 0) a += v < -0.3 ? spec.brake * throttle : spec.accel * throttle;
+    else if (brake > 0) a -= v > 0.3 ? spec.brake * brake : spec.accel * 0.45 * brake;
+    let speed = v + a * dt;
+    if (Math.abs(speed) < 0.02 && !throttle && !brake) speed = 0;
+    speed = Math.max(-reverseTop, Math.min(top * 1.02, speed));
+    const grip = Math.min(1, Math.abs(speed) / 3);
+    const yawRate = car.steer * (0.62 * grip * Math.sign(speed || 1) + 0.25 * throttle * (1 - grip));
+    const heading = car.heading + yawRate * dt;
+    // World velocity stays put through the turn; re-split it into forward and sideways parts.
+    const wu = Math.cos(car.heading) * speed - Math.sin(car.heading) * car.side;
+    const wv = Math.sin(car.heading) * speed + Math.cos(car.heading) * car.side;
+    const fwd = wu * Math.cos(heading) + wv * Math.sin(heading);
+    let side = (-wu * Math.sin(heading) + wv * Math.cos(heading)) * Math.exp(-dt * 3.5);
+    const nu = car.u + (Math.cos(heading) * fwd - Math.sin(heading) * side) * dt;
+    const nv = car.v + (Math.sin(heading) * fwd + Math.cos(heading) * side) * dt;
+    const hit = Math.hypot(fwd, side) > 0.01 ? blockedAt(nu, nv, heading) : null;
+    if (hit) {
+      if (Math.abs(fwd) > 2) flash(`Bump: ${hit.toLowerCase()}`);
+      else if (performance.now() > messageUntil) flash(hit === "Too shallow" ? "Too shallow: the motor would hit bottom" : hit === "Shore" ? "Aground: that's the shore" : hit);
+      car.speed = -fwd * 0.15; car.side = 0;
+      if (!blockedAt(car.u, car.v, heading)) car.heading = heading;
+    } else {
+      car.odo += Math.hypot(nu - car.u, nv - car.v);
+      car.u = nu; car.v = nv; car.heading = heading; car.speed = fwd; car.side = side;
+    }
+    car.time += dt;
+    // Attitude: bow rise peaks getting onto the plane (~15-25 km/h), settles flatter at speed;
+    // throttle squats the stern; lean into turns; slow swell.
+    const sp = Math.max(0, car.speed), t = car.time;
+    const plane = THREE.MathUtils.smoothstep(sp, 1, 5) * (1 - 0.55 * THREE.MathUtils.smoothstep(sp, 6, 11));
+    const pitchT = 0.11 * plane + 0.03 * throttle * (1 - plane) + 0.012 * Math.sin(t * 1.3);
+    const rollT = 0.12 * car.steer * Math.min(1, sp / 7) + 0.015 * Math.sin(t * 0.9 + 1);
+    car.pitch += (pitchT - car.pitch) * (1 - Math.exp(-dt * 3));
+    car.roll += (rollT - car.roll) * (1 - Math.exp(-dt * 3));
+    car.y = waterLevel + 0.025 * Math.sin(t * 1.7) + 0.04 * plane;
+    vehicle.matrixAutoUpdate = true;
+    vehicle.position.set(toX(car.u), car.y, toZ(car.v));
+    vehicle.quaternion.setFromEuler(new THREE.Euler(car.roll, -car.heading, car.pitch, "YZX"));
+    model.setSteer(car.steer);
+    model.setThrottle(Math.max(throttle, brake), dt);
+    model.setSpeed(car.speed);
+    surface = "Open water";
+    roadNow = null; gradeNow = 0; rollNow = car.roll;
+    controls.target.set(toX(car.u), car.y, toZ(car.v));
+    placeCamera(1 - Math.exp(-dt * 6));
+    updateHud();
+  }
+
   // ----------------------------------------------------------------------------------------------
   // Camera
 
@@ -499,9 +673,10 @@ export function initDrive(ctx) {
       lookAt.set(p.x, p.y + 1.3, p.z);
       camera.lookAt(lookAt);
     } else if (camMode === "driver") {
-      const eye = spec === VEHICLES.atv ? 1.6 : spec === VEHICLES.tractor ? 2.4 : 1.82;
-      const back = spec === VEHICLES.pickup ? 0.05 : spec === VEHICLES.tractor ? -0.7 : -0.1;
-      const off = new THREE.Vector3(back, eye, spec === VEHICLES.atv ? 0 : -0.4).applyQuaternion(vehicle.quaternion);
+      const boat = spec === VEHICLES.boat;
+      const eye = boat ? 1.25 : spec === VEHICLES.atv ? 1.6 : spec === VEHICLES.tractor ? 2.4 : 1.82;
+      const back = boat ? -1.95 : spec === VEHICLES.pickup ? 0.05 : spec === VEHICLES.tractor ? -0.7 : -0.1;
+      const off = new THREE.Vector3(back, eye, spec === VEHICLES.atv || boat ? 0 : -0.4).applyQuaternion(vehicle.quaternion);
       camera.position.copy(p).add(off);
       const dir = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw));
       const fwdTilt = new THREE.Vector3(1, 0, 0).applyQuaternion(vehicle.quaternion);
@@ -528,7 +703,7 @@ export function initDrive(ctx) {
     const road = roadNow ? `${roadNow.name ?? "Road"}${roadNow.speed ? ` · limit ${roadNow.speed} km/h` : ""}` : surface;
     $("drive-road").textContent = road;
     const climbPct = Math.round(gradeNow * 100), tilt = Math.round(Math.atan(Math.abs(rollNow)) * 180 / Math.PI);
-    const steep = Math.abs(gradeNow) > spec.climb * 0.85;
+    const steep = !spec.water && Math.abs(gradeNow) > spec.climb * 0.85;
     $("drive-info").innerHTML =
       `<span class="${steep ? "warn" : ""}">Slope ${climbPct > 0 ? "+" : ""}${climbPct}%</span> · ` +
       `<span class="${tilt > 20 ? "warn" : ""}">Tilt ${tilt}°</span> · ` +
@@ -546,7 +721,8 @@ export function initDrive(ctx) {
     update, enter, exit,
     // For tests and the console.
     get state() { return { ...car, surface, camMode, grade: gradeNow, vehicle: spec.name, message: performance.now() < messageUntil ? message : "" }; },
-    teleport(u, v, heading) { car.u = u; car.v = v; car.heading = heading; car.speed = 0; car.y = ground(u, v); },
+    teleport(u, v, heading) { car.u = u; car.v = v; car.heading = heading; car.speed = 0; car.side = 0; car.y = spec.water ? waterLevel : ground(u, v); },
+    place: (u, v, heading) => place(u, v, heading),
     blockedAt, ground,
   };
 }

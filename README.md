@@ -64,9 +64,20 @@ numbers as plus or minus half.
 line, plan, scale bar, north arrow and credits, with Print and Save image buttons.
 ## Drive mode
 
-Pick a vehicle (pickup truck, ATV / quad, farm tractor) and click **Drive**. You start at the middle
-of the view, facing the way the camera faces (or at the nearest free spot). The map panels hide
-while you drive.
+Pick a vehicle (pickup truck, ATV / quad, farm tractor, boat) and click **Drive**. The map panels
+hide while you drive.
+- Land vehicles start on the nearest mapped road to the middle of the view, in the right-hand lane,
+  facing whichever way along the road is closer to the camera's direction. OSM driveways and lanes
+  are used only when no road is within 1.5 km, and the nearest free spot after that.
+- The boat (16 ft aluminium V-hull with a tiller outboard, `public/boat.js`) starts in the nearest
+  open water: at least 0.4 m deep under the hull and 10 m all around, so not in a marsh pool. It
+  faces the longest clear run of water. Switching between the boat and a land vehicle while driving
+  moves you to water or the nearest road. R puts the boat back in open water.
+- Boat handling: up to about 45 km/h, reverse 8 km/h, S slows it by reversing the prop. It steers
+  better with speed, slides a little through turns, lifts its bow getting onto the plane, leans into
+  turns and leaves a wake. It floats at the normal river level, needs 0.3 m of water (the river bed
+  is not in the elevation data, so everywhere more than 0.3 m under the surface counts as deep
+  enough), runs aground at the shore and passes under bridges.
 
 | Action | Keyboard / mouse | Game controller |
 | --- | --- | --- |
@@ -94,7 +105,8 @@ while you drive.
 - It's an arcade model, not a simulation: no suspension, sliding or tipping over. The elevation data
   has no water depths, so only the very edge of the water is drivable. Up close the ground is the
   0.5 m aerial photo, so it looks blurry.
-- `node scripts/test-drive.mjs` checks drive mode in headless Chrome.
+- `node scripts/test-drive.mjs` checks drive mode in headless Chrome; `node scripts/test-boat.mjs`
+  checks the starting spots and the boat. Model previews: `truck-preview.html?view=front34&model=boat`.
 
 ## Planning (edit mode)
 
