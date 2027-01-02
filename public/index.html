@@ -19,81 +19,117 @@
   <div id="loading"><div>Loading Darlings Island...</div><div id="loading-step"></div></div>
 
   <div id="panel">
-    <h1>Darlings Island, NB</h1>
-
+    <div class="panel-head">
+      <h1>Darlings Island, NB</h1>
+      <button id="panel-toggle" title="Hide or show the panel (H)" aria-expanded="true">&#8722;</button>
+    </div>
+    <div id="panel-body">
     <div class="row">
       <button data-view="overview">Overview</button>
       <button data-view="island">Island</button>
       <button data-view="top">Top down</button>
     </div>
 
-    <label><input type="checkbox" id="show-trees" checked /> Trees</label>
-    <label><input type="checkbox" id="show-buildings" checked /> Buildings</label>
-    <label><input type="checkbox" id="show-shadows" checked /> Shadows</label>
-    <label title="Grass blades near the camera (not drawn on the Low graphics setting). Turning it off speeds things up"><input type="checkbox" id="show-grass" checked /> Grass</label>
-    <label><input type="checkbox" id="show-water" checked /> Water</label>
-    <label title="The aerial photos were taken in spring flood; this paints the mapped marsh in summer greens"><input type="checkbox" id="show-marsh" checked /> Green marsh</label>
-    <label title="Low, open shoreline next to wide water, found from the LiDAR. Under water in the spring photos, sand in summer"><input type="checkbox" id="show-beach" checked /> Beaches</label>
-    <label><input type="checkbox" id="show-parcels" checked /> Property lines</label>
+    <details class="sec" data-sec="show" open>
+      <summary>Show</summary>
+      <div class="checks">
+        <label><input type="checkbox" id="show-trees" checked /> Trees</label>
+        <label><input type="checkbox" id="show-buildings" checked /> Buildings</label>
+        <label><input type="checkbox" id="show-shadows" checked /> Shadows</label>
+        <label title="Grass blades near the camera (not drawn on the Low graphics setting). Turning it off speeds things up"><input type="checkbox" id="show-grass" checked /> Grass</label>
+        <label><input type="checkbox" id="show-water" checked /> Water</label>
+        <label title="Property lines (PIDs)"><input type="checkbox" id="show-parcels" checked /> Lot lines</label>
+        <label title="The aerial photos were taken in spring flood; this paints the mapped marsh in summer greens"><input type="checkbox" id="show-marsh" checked /> Green marsh</label>
+        <label title="Low, open shoreline next to wide water, found from the LiDAR. Under water in the spring photos, sand in summer"><input type="checkbox" id="show-beach" checked /> Beaches</label>
+      </div>
+      <label class="inline" title="5 m grid draped on the ground (heavier lines every 25 m), coloured by slope: green under 5 %, yellow 10 %, orange 15 %, red 20 % and steeper">Grid
+        <select id="grid-mode">
+          <option value="0">Off</option>
+          <option value="1">On cleared land</option>
+          <option value="2">Everywhere</option>
+        </select>
+      </label>
+      <div id="grid-legend" class="legend" hidden><i style="background:#40f25a"></i>&lt;5% <i style="background:#ffeb33"></i>10% <i style="background:#ff8c1a"></i>15% <i style="background:#ff2e1f"></i>20%+ slope</div>
+    </details>
 
-    <div class="row search">
-      <input id="pid-search" placeholder="Find PID, e.g. 00073130" inputmode="numeric" />
-      <button id="pid-go">Go</button>
-    </div>
+    <details class="sec" data-sec="tools" open>
+      <summary>Find and measure</summary>
+      <div class="row search">
+        <input id="pid-search" placeholder="Find PID, e.g. 00073130" inputmode="numeric" />
+        <button id="pid-go">Go</button>
+      </div>
+      <button id="measure-btn" class="wide" title="Shortcut: M">Measure distance</button>
+      <div class="row sight-row">
+        <button id="sun-btn" title="Hours of direct sun at a spot, for gardens and solar">Sun hours</button>
+        <button id="sight-btn" title="What can be seen from a spot, and who could see it">Line of sight</button>
+        <button id="sight-clear" title="Remove the result">Clear</button>
+      </div>
+      <label class="sub inline">Line of sight from <select id="sight-eye">
+        <option value="1.7">standing (1.7 m)</option>
+        <option value="5">a 2nd-floor window (5 m)</option>
+        <option value="10">a roof or tower (10 m)</option>
+      </select></label>
+    </details>
     <div id="parcel-info" hidden></div>
     <div id="building-info" hidden></div>
     <div id="flag-list" hidden></div>
-    <button id="measure-btn" class="wide" title="Shortcut: M">Measure distance</button>
     <div id="measure-info" hidden></div>
-    <div class="row sight-row">
-      <button id="sun-btn" title="Hours of direct sun at a spot, for gardens and solar">Sun hours</button>
-      <button id="sight-btn" title="What can be seen from a spot, and who could see it">Line of sight</button>
-      <button id="sight-clear" title="Remove the result">Clear</button>
-    </div>
-    <label class="sub">From <select id="sight-eye">
-      <option value="1.7">standing (1.7 m)</option>
-      <option value="5">a 2nd-floor window (5 m)</option>
-      <option value="10">a roof or tower (10 m)</option>
-    </select></label>
     <div id="sight-info" hidden></div>
-    <div class="drive-row">
-      <button id="drive-btn" title="Drive from the middle of the view">Drive</button>
-      <select id="drive-vehicle" title="Vehicle"></select>
-    </div>
-    <label class="sub"><input type="checkbox" id="drive-trees" checked /> Trees block the vehicle</label>
-    <label class="sub" title="Engine, tyres, wind and water, made live in the browser"><input type="checkbox" id="drive-sound" checked /> Sound</label>
 
-    <label class="slider">Time of day <span id="time-label"></span>
-      <input type="range" id="time" min="4" max="20.5" step="0.25" value="15" />
-    </label>
-    <label class="slider">Date <span id="date-label"></span>
-      <input type="range" id="date" min="1" max="365" step="1" value="196" />
-    </label>
-    <label class="slider">Flood level <span id="flood-label">normal</span>
-      <input type="range" id="flood" min="0.45" max="12" step="0.1" value="0.45" />
-    </label>
-    <div id="flood-info" class="sub" hidden></div>
-    <label class="slider">Tree draw distance <span id="treedist-label"></span>
-      <input type="range" id="tree-distance" min="500" max="8000" step="250" value="8000" />
-    </label>
+    <details class="sec" data-sec="drive" open>
+      <summary>Drive</summary>
+      <div class="drive-row">
+        <button id="drive-btn" title="Drive from the middle of the view">Drive</button>
+        <select id="drive-vehicle" title="Vehicle"></select>
+      </div>
+      <div class="checks">
+        <label class="sub"><input type="checkbox" id="drive-trees" checked /> Trees block</label>
+        <label class="sub" title="Engine, tyres, wind and water, made live in the browser (N while driving)"><input type="checkbox" id="drive-sound" checked /> Sound</label>
+      </div>
+    </details>
 
-    <div class="row graphics-row">
-      <label for="quality">Graphics</label>
-      <select id="quality" title="Graphics quality (reloads the page)">
-        <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option>
-      </select>
-      <span id="fps" title="Frames per second"></span>
-    </div>
+    <details class="sec" data-sec="time">
+      <summary>Sun, season and flood <span class="peek" id="time-peek"></span></summary>
+      <label class="slider">Time of day <span id="time-label"></span>
+        <input type="range" id="time" min="4" max="20.5" step="0.25" value="15" />
+      </label>
+      <label class="slider">Date <span id="date-label"></span>
+        <input type="range" id="date" min="1" max="365" step="1" value="196" />
+      </label>
+      <label class="slider">Flood level <span id="flood-label">normal</span>
+        <input type="range" id="flood" min="0.45" max="12" step="0.1" value="0.45" />
+      </label>
+      <div id="flood-info" class="sub" hidden></div>
+    </details>
+
+    <details class="sec" data-sec="settings">
+      <summary>Graphics <span class="peek" id="fps" title="Frames per second"></span></summary>
+      <div class="row graphics-row">
+        <label for="quality">Quality</label>
+        <select id="quality" title="Graphics quality (reloads the page)">
+          <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option>
+        </select>
+      </div>
+      <label class="slider">Tree draw distance <span id="treedist-label"></span>
+        <input type="range" id="tree-distance" min="500" max="8000" step="250" value="8000" />
+      </label>
+    </details>
+
+    <details class="sec" data-sec="about">
+      <summary>Help and credits</summary>
+      <div class="help">WASD or left-drag: move (Shift = faster) &middot; Right-drag: rotate/tilt &middot; Scroll: zoom &middot; H: hide this panel</div>
+      <div class="credits">
+        Elevation: NRCan HRDEM (OGL-Canada).<br />
+        Aerial photos, buildings, roads, water, property lines: Government of New Brunswick (GeoNB).
+        Contains information licensed under the <a href="https://www.gnb.ca/en/campaign/geonb/open-government-license.html" target="_blank" rel="noopener">Open Government Licence &ndash; New Brunswick</a>.<br />
+        Ground textures: ambientCG (CC0). Engine: three.js (MIT).<br />
+        Driveways: &copy; OpenStreetMap contributors (ODbL).<br />
+        Property lines are approximate, not a legal survey. Not for navigation.
+      </div>
+    </details>
 
     <div id="hover">Point at the map for elevation</div>
-    <div class="help">WASD or left-drag: move (Shift = faster) &middot; Right-drag: rotate/tilt &middot; Scroll: zoom</div>
-    <div class="credits">
-      Elevation: NRCan HRDEM (OGL-Canada).<br />
-      Aerial photos, buildings, roads, water, property lines: Government of New Brunswick (GeoNB).
-      Contains information licensed under the <a href="https://www.gnb.ca/en/campaign/geonb/open-government-license.html" target="_blank" rel="noopener">Open Government Licence &ndash; New Brunswick</a>.<br />
-      Ground textures: ambientCG (CC0). Engine: three.js (MIT).<br />
-      Driveways: &copy; OpenStreetMap contributors (ODbL).<br />
-      Property lines are approximate, not a legal survey. Not for navigation.
+    <div class="credits short">Data: NRCan, GeoNB (OGL&ndash;NB), &copy; OpenStreetMap. See Help and credits.</div>
     </div>
   </div>
 

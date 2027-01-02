@@ -17,6 +17,12 @@ Open http://localhost:8080.
 - WASD (or arrow keys) move in the direction you are facing. Hold Shift to go 3x faster. Speed scales
   with zoom.
 - Buttons switch between preset views. Checkboxes hide trees, buildings, shadows or water.
+- The left panel is split into sections that open and close (Show, Find and measure, Drive, Sun,
+  season and flood, Graphics, Help and credits). The button at the top right, or H, collapses the
+  whole panel to its title. Open sections and the collapsed state are remembered.
+- Grid (in Show): Off, On cleared land (only where the planner has removed trees) or Everywhere.
+  Draws 5 m lines and heavier 25 m lines draped on the ground, coloured by slope: green under 5 %,
+  yellow about 10 %, orange 15 %, red 20 % and steeper. 5 m lines fade out past about 500 m.
 - The time-of-day slider moves the sun (mid-July sun path).
 - Point at the map to see the elevation, coordinates and property PID under the cursor.
 - Click a property, or type a PID in the search box, to highlight it and see its lot size, usable

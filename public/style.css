@@ -8,22 +8,43 @@ canvas { display: block; }
 #loading-step { font-size: 14px; opacity: 0.7; }
 
 #panel {
-  position: fixed; top: 12px; left: 12px; z-index: 10; width: 240px;
-  background: rgba(25, 32, 38, 0.85); color: #eee; padding: 12px 14px; border-radius: 8px; font-size: 13px;
+  position: fixed; top: 10px; left: 10px; z-index: 10; width: 232px;
+  background: rgba(25, 32, 38, 0.86); color: #eee; padding: 9px 11px; border-radius: 8px; font-size: 12.5px;
 }
-#panel h1 { font-size: 16px; margin: 0 0 8px; }
-#panel .row { display: flex; gap: 4px; margin-bottom: 8px; }
+#panel h1 { font-size: 15px; margin: 0; flex: 1; }
+#panel .panel-head { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+#panel #panel-toggle { flex: 0 0 24px; height: 22px; padding: 0; font-size: 15px; line-height: 1; background: rgba(255, 255, 255, 0.1); }
+#panel.collapsed { width: auto; padding: 6px 8px; }
+#panel.collapsed .panel-head { margin: 0; }
+#panel.collapsed h1 { font-size: 13px; }
+#panel.collapsed #panel-body { display: none; }
+#panel details.sec { border-top: 1px solid rgba(255, 255, 255, 0.1); padding: 4px 0 2px; }
+#panel details.sec > summary { display: flex; align-items: baseline; cursor: pointer; list-style: none; font-weight: 600; font-size: 12px; letter-spacing: 0.02em; color: #bcd; padding: 2px 0 3px; user-select: none; }
+#panel details.sec > summary::-webkit-details-marker { display: none; }
+#panel details.sec > summary::before { content: "\25B8"; display: inline-block; width: 12px; transition: transform 0.15s; }
+#panel details.sec[open] > summary::before { transform: rotate(90deg); }
+#panel details.sec[open] > summary { margin-bottom: 3px; }
+#panel summary .peek { margin-left: auto; font-weight: normal; font-size: 11px; opacity: 0.6; white-space: nowrap; }
+#panel .checks { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6px; }
+#panel .checks label { margin: 1px 0; white-space: nowrap; }
+#panel label.inline { display: flex; align-items: center; gap: 6px; margin: 5px 0 2px; }
+#panel label.inline select { flex: 1; min-width: 0; }
+#panel .legend { font-size: 11px; opacity: 0.85; margin: 2px 0 3px; }
+#panel .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 2px 0 4px; vertical-align: -1px; }
+#panel .legend i:first-child { margin-left: 0; }
+#panel .row { display: flex; gap: 4px; margin-bottom: 6px; }
 #panel button { flex: 1; padding: 4px 0; cursor: pointer; border: 0; border-radius: 4px; background: #4a6a80; color: #fff; }
 #panel button:hover { background: #5d84a0; }
 #panel label { display: block; margin: 3px 0; }
-#panel label.slider { margin-top: 8px; }
+#panel label.slider { margin-top: 5px; }
 #panel input[type="range"] { width: 100%; }
-#hover { margin-top: 10px; padding: 6px; background: rgba(255, 255, 255, 0.08); border-radius: 4px; min-height: 30px; }
+#hover { margin-top: 6px; padding: 5px 6px; background: rgba(255, 255, 255, 0.08); border-radius: 4px; min-height: 16px; font-size: 12px; }
 #panel .help { margin-top: 8px; opacity: 0.75; font-size: 12px; }
-#panel .credits { margin-top: 8px; opacity: 0.55; font-size: 11px; }
+#panel .credits { margin-top: 6px; opacity: 0.55; font-size: 10.5px; }
+#panel .credits.short { margin-top: 4px; }
 #panel .credits a { color: inherit; text-decoration: underline; }
 #panel { max-height: calc(100vh - 24px); overflow-y: auto; box-sizing: border-box; }
-#panel .search { margin-top: 8px; }
+#panel .search { margin-top: 2px; }
 #panel .search input { flex: 3; min-width: 0; padding: 4px; border: 0; border-radius: 4px; }
 #parcel-info { margin-top: 8px; padding: 8px; background: rgba(255, 212, 0, 0.12); border-left: 3px solid #ffd400; border-radius: 4px; line-height: 1.45; }
 #parcel-info .pid { font-weight: bold; font-size: 14px; color: #ffd400; }
@@ -34,13 +55,13 @@ canvas { display: block; }
 #building-info input { width: 100%; box-sizing: border-box; margin-top: 6px; }
 #flag-list .flags { max-height: 120px; overflow-y: auto; font-size: 12px; margin-top: 4px; }
 .sub { opacity: 0.7; font-size: 11px; }
-#measure-btn { display: block; width: 100%; margin-top: 8px; padding: 6px 0; }
+#measure-btn { display: block; width: 100%; margin: 0 0 6px; padding: 5px 0; }
 #measure-btn.active { background: #c79a00; }
 #measure-info { margin-top: 6px; padding: 8px; background: rgba(255, 225, 77, 0.12); border-left: 3px solid #ffe14d; border-radius: 4px; line-height: 1.45; }
 #measure-info .legs { margin: 4px 0; padding-left: 20px; }
 #measure-info .row { margin: 6px 0 0; }
 #measure-info button { font-size: 12px; }
-#panel .sight-row { margin: 8px 0 4px; }
+#panel .sight-row { margin: 0 0 3px; }
 #panel .sight-row button { font-size: 12px; }
 #panel .sight-row button#sight-clear { flex: 0 0 52px; }
 #panel button.active { background: #c79a00; }
@@ -101,8 +122,8 @@ canvas { display: block; }
 #pl-selected { margin-top: 6px; padding: 6px; background: rgba(64, 196, 255, 0.12); border-left: 3px solid #40c4ff; border-radius: 4px; }
 
 /* Drive mode */
-#panel .drive-row { display: flex; gap: 4px; margin-top: 6px; }
-#panel .drive-row button { flex: 1; padding: 6px 0; background: #2e7d32; }
+#panel .drive-row { display: flex; gap: 4px; margin: 0 0 3px; }
+#panel .drive-row button { flex: 1; padding: 5px 0; background: #2e7d32; }
 #panel .drive-row button:hover { background: #3a9a40; }
 #panel .drive-row select { flex: 1.3; min-width: 0; border: 0; border-radius: 4px; padding: 3px; }
 body.driving #panel, body.driving #planner, body.driving #measure-info { display: none; }
@@ -120,6 +141,6 @@ body.driving #panel, body.driving #planner, body.driving #measure-info { display
 #drive-hud .dh-help { margin-top: 6px; font-size: 11px; opacity: 0.8; text-shadow: 0 1px 2px #000; }
 #drive-msg { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); padding: 6px 14px; background: rgba(20, 26, 32, 0.85); border-radius: 6px; font-size: 15px; color: #fff; }
 
-#panel .graphics-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
+#panel .graphics-row { display: flex; align-items: center; gap: 6px; margin: 0 0 2px; }
 #panel .graphics-row select { flex: 1; min-width: 0; border: 0; border-radius: 4px; padding: 3px; }
-#panel #fps { min-width: 48px; text-align: right; color: #9fb3c3; font-size: 12px; font-variant-numeric: tabular-nums; }
+#panel #fps { color: #9fb3c3; font-size: 11px; font-variant-numeric: tabular-nums; }

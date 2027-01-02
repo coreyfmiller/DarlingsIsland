@@ -130,6 +130,7 @@ function setTimeOfDay(hours) {
     water.material.uniforms.sunColor.value.copy(sun.color).multiplyScalar(0.6 + 0.4 * k);
   }
   $("time-label").textContent = fmtHours(hours) + (el < 0 ? " (sun down)" : "");
+  $("time-peek").textContent = `${fmtHours(hours)} \u00b7 ${dayLabel(sunDay)}`;
 }
 function setSunDay(day) {
   sunDay = day;
@@ -1210,6 +1211,41 @@ function updateShadowCamera() {
   sun.position.copy(controls.target).addScaledVector(sunDir, 3000);
 }
 
+// Panel: the minus button (or H) folds it to its title bar; each section remembers whether it's open.
+{
+  const panel = $("panel"), btn = $("panel-toggle");
+  const setCollapsed = (on) => {
+    panel.classList.toggle("collapsed", on);
+    btn.innerHTML = on ? "&#43;" : "&#8722;";
+    btn.setAttribute("aria-expanded", String(!on));
+    localStorage.setItem("darlings-panel", on ? "0" : "1");
+  };
+  setCollapsed(localStorage.getItem("darlings-panel") === "0");
+  btn.onclick = () => setCollapsed(!panel.classList.contains("collapsed"));
+  window.addEventListener("keydown", (e) => {
+    if (e.key.toLowerCase() !== "h" || e.ctrlKey || e.metaKey || e.altKey || drive.active) return;
+    if (e.target.matches("input:not([type=range]):not([type=checkbox]), select, textarea")) return;
+    setCollapsed(!panel.classList.contains("collapsed"));
+  });
+  for (const d of panel.querySelectorAll("details.sec")) {
+    const key = `darlings-sec-${d.dataset.sec}`, saved = localStorage.getItem(key);
+    if (saved !== null) d.open = saved === "1";
+    d.addEventListener("toggle", () => localStorage.setItem(key, d.open ? "1" : "0"));
+  }
+}
+// Ground grid (gfx.js terrain shader): off, on land cleared in the planner, or everywhere.
+{
+  const sel = $("grid-mode");
+  const apply = () => {
+    patchTerrain.uniforms.gridMode.value = +sel.value;
+    $("grid-legend").hidden = sel.value === "0";
+    localStorage.setItem("darlings-grid", sel.value);
+  };
+  sel.value = localStorage.getItem("darlings-grid") ?? "0";
+  sel.onchange = apply;
+  apply();
+}
+
 // WASD movement: slides the camera and its target across the ground in the direction the camera
 // faces. Speed scales with zoom so it's useful both up close and from high up; Shift triples it.
 const moveKeys = new Set();
@@ -1316,7 +1352,8 @@ let overlayVersion = overlayTex.version;
 
 // Exposed for debugging from the browser console.
 window.viewer = { THREE, heightAt, camera, controls, scene, islandCentre, buildingData, toX, toZ, measure, planner, drive,
-  trees: { u: treeU, v: treeV, onRoads: roadTreeCount, hidden: () => treeHiddenMask }, roads: roadData, roadSys, grass, sight, buildingInfo };
+  trees: { u: treeU, v: treeV, onRoads: roadTreeCount, hidden: () => treeHiddenMask }, roads: roadData, roadSys, grass, sight, buildingInfo,
+  overlay: { data: overlayData, texture: overlayTex, cols: overlayCols, rows: overlayRows, cell: OVERLAY_CELL } };
 
 setSunDay(196);
 setTreeDist(8000);

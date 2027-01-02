@@ -99,6 +99,7 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
     waterLevel: { value: waterLevel },
     marshGreen: { value: 1 }, // 1 = recolour mapped wetland in summer greens, 0 = raw photo
     beachSand: { value: 1 }, // 1 = paint detected beaches as sand, 0 = raw photo
+    gridMode: { value: 0 },  // ground grid: 0 off, 1 on cleared land (planner), 2 everywhere
   };
   const useDetail = !!detail && quality.detail;
   patch.uniforms = uniforms;
@@ -121,6 +122,7 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
         uniform float waterLevel;
         uniform float marshGreen;
         uniform float beachSand;
+        uniform float gridMode;
         #ifdef USE_DETAIL
         uniform highp sampler2DArray detailCol;
         uniform highp sampler2DArray detailNrm;
@@ -303,6 +305,28 @@ export function makeTerrainPatcher({ planUniforms, planKeys, groundTex, detail, 
             } else {
               diffuseColor.rgb = mix(diffuseColor.rgb, planColors[pi], planOpacity[pi]);
             }
+          }
+        }
+        // Ground grid: 5 m lines with heavier 25 m lines, draped on the terrain so they bend with it.
+        // Lines are coloured by the slope under them: green under 5 %, yellow around 10 %, orange 15 %,
+        // red 20 % and steeper. Either on land cleared in the planner or everywhere.
+        if (gridMode > 0.5) {
+          vec2 gUV2 = (vWorld.xz + 0.5 * planSize) / planSize;
+          bool clearedHere = int(texture2D(planMask, gUV2).r * 255.0 + 0.5) >= 128;
+          if (gridMode > 1.5 || clearedHere) {
+            vec2 p5 = vWorld.xz / 5.0, p25 = vWorld.xz / 25.0;
+            vec2 d5 = abs(fract(p5 - 0.5) - 0.5) / max(fwidth(p5), vec2(1e-4));
+            vec2 d25 = abs(fract(p25 - 0.5) - 0.5) / max(fwidth(p25), vec2(1e-4));
+            float l5 = 1.0 - min(min(d5.x, d5.y), 1.0);
+            float l25 = 1.0 - min(min(d25.x, d25.y) / 1.8, 1.0);
+            float gd = length(vWorld - cameraPosition);
+            float w = max(l5 * 0.55 * (1.0 - smoothstep(180.0, 500.0, gd)), l25 * 0.8 * (1.0 - smoothstep(1200.0, 3000.0, gd)));
+            float ny = clamp(normalize(vWorldN).y, 0.05, 1.0);
+            float slope = sqrt(1.0 - ny * ny) / ny;
+            vec3 gc = mix(vec3(0.25, 0.95, 0.35), vec3(1.0, 0.92, 0.2), smoothstep(0.04, 0.10, slope));
+            gc = mix(gc, vec3(1.0, 0.55, 0.1), smoothstep(0.10, 0.15, slope));
+            gc = mix(gc, vec3(1.0, 0.18, 0.12), smoothstep(0.15, 0.20, slope));
+            diffuseColor.rgb = mix(diffuseColor.rgb, gc, w);
           }
         }`)
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
