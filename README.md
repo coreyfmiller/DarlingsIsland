@@ -17,9 +17,16 @@ Open http://localhost:8080.
 - WASD (or arrow keys) move in the direction you are facing. Hold Shift to go 3x faster. Speed scales
   with zoom.
 - Buttons switch between preset views. Checkboxes hide trees, buildings, shadows or water.
-- The left panel is split into sections that open and close (Show, Find and measure, Drive, Sun,
-  season and flood, Graphics, Help and credits). The button at the top right, or H, collapses the
-  whole panel to its title. Open sections and the collapsed state are remembered.
+- Screen layout:
+  - Left panel: views, PID search, the Measure / Sun hours / Line of sight tools, Drive, then
+    sections that open and close (Show, Sun season and flood, Graphics, Help and credits; all closed
+    at first). The button at its top right, or H, shrinks it to its title. Open sections and the
+    shrunk state are remembered. The data credits are under Help and credits.
+  - Right side: a card for each thing you pick. Property, building, sun hours or line of sight,
+    measurement and flagged buildings. Each has a close button. In edit mode the planner takes the
+    right side and the measure and sun cards sit beside it.
+  - Top right: the sound button. Bottom left: elevation, coordinates and PID under the cursor.
+- Esc unselects the property or building you clicked (after ending any tool that is picking).
 - Grid (in Show): Off, On cleared land (only where the planner has removed trees) or Everywhere.
   Draws 5 m lines and heavier 25 m lines draped on the ground, coloured by slope: green under 5 %,
   yellow about 10 %, orange 15 %, red 20 % and steeper. 5 m lines fade out past about 500 m.
@@ -33,7 +40,7 @@ Open http://localhost:8080.
 Click **Measure distance** (or press M), then click points on the map. It works in normal view and in
 edit mode, and dragging still moves the map.
 
-- The panel shows the total map distance (straight lines between your points, as on a survey plan),
+- The Measure card shows the total map distance (straight lines between your points, as on a survey plan),
   the distance over the ground (following hills), the height change, and each leg. Metres and feet;
   km and miles over 1 km.
 - A label next to the cursor shows the length of the next leg and the new total.
@@ -61,13 +68,11 @@ under the building box, with **Copy all** and **Save file** to send them on.
   trees block the view; trees cleared in the plan don't. Planned buildings are not counted yet.
 - **Flood level** raises the river and reports how much land and how many buildings are reached. It
   only changes the picture; drive mode still uses the normal river level.
-## Firewood and printable lot maps
+## Firewood
 The property box shows a rough firewood estimate for the lot (hardwood and softwood cords standing,
 and about how much the woods could give each year at half a cord per acre). In edit mode the trees
 removed by the plan are shown with their cords of wood. The method is in `public/wood.js`; treat the
 numbers as plus or minus half.
-**Printable map of this lot** opens a new tab with a straight-down map of the lot at 2400 px: lot
-line, plan, scale bar, north arrow and credits, with Print and Save image buttons.
 ## Drive mode
 
 Pick a vehicle (pickup truck or boat) and click **Drive**. The map panels
@@ -81,7 +86,7 @@ hide while you drive.
   faces the longest clear run of water. Switching between the boat and a land vehicle while driving
   moves you to water or the nearest road. The river surface is hidden inside the hull, so it
   doesn't show through the floor when the stern squats.
-- Sound (`public/sound.js`, off by default; the Sound checkbox or N, remembered): made live in the browser with
+- Sound (`public/sound.js`, off by default; the speaker button at the top right of the screen or N, remembered): made live in the browser with
   Web Audio, no recordings. Truck: a V8 note that follows the rpm of a 6-speed automatic (it drops
   at each shift), tyre noise that gets rougher off-road, and wind with speed. Boat: three outboards
   slightly out of tune with each other so they beat, gear whine, hull slap and spray with speed,
@@ -109,8 +114,8 @@ hide while you drive.
   past its limit (70 %) the wheels spin and it rolls back.
 - Top speeds: pickup 100 km/h on paved roads and 50 off-road.
   Gravel roads are 70 % of the paved speed. Roads come from the NB Road Network.
-- It stops at buildings (existing and planned), the river and the map edge, and at trees unless you
-  untick **Trees block the vehicle**. Trees you've cleared in the planner don't block.
+- It stops at buildings (existing and planned), the river, the map edge and trees. Trees you've
+  cleared in the planner don't block.
 - Trees within the road width plus 2.5 m of an NB Road Network centreline are left out everywhere
   (about 450 of them). The tree finder picks up branches hanging over roads, poles and parked trucks
   as trees. Driveways and private lanes aren't in the road data, so trees found on them stay.

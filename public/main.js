@@ -14,7 +14,6 @@ import { initBuildingInfo } from "./buildinginfo.js";
 import { solarPosition, sunTimes, dayLabel, fmtHours } from "./sun.js";
 import { initSightlines } from "./sightlines.js";
 import { SUSTAINABLE_CORDS_PER_ACRE } from "./wood.js";
-import { initPrintMap } from "./printmap.js";
 
 const QUALITY_KEY = pickQuality();
 const Q = QUALITY[QUALITY_KEY];
@@ -979,16 +978,8 @@ function selectParcel(p, fly) {
     Buildings: ${p.buildings}<br>
     Ground elevation: ${p.elevMin ?? "?"} to ${p.elevMax ?? "?"} m<br>
     <span class="sub">${p.county} County &middot; map ${p.propertyMap} &middot; ${p.titles}</span>
-    <button id="edit-lot" class="edit-btn">Edit this property</button>
-    <button id="print-lot" class="print-btn">Printable map of this lot</button>`;
+    <button id="edit-lot" class="edit-btn">Edit this property</button>`;
   $("edit-lot").onclick = () => planner.enterEdit(p);
-  $("print-lot").onclick = () => {
-    // Open the tab now, inside the click, so pop-up blockers allow it; fill it when the map is ready.
-    const popup = window.open("", "_blank");
-    if (!popup) { alert("The browser blocked the new tab. Allow pop-ups for this page and try again."); return; }
-    popup.document.body.textContent = "Drawing the map...";
-    printMap.printLot(p, popup).catch((err) => { popup.document.body.textContent = "Couldn't draw the map: " + err.message; });
-  };
   if (fly) {
     const [a, b, c, d] = p.bbox;
     const u = (a + c) / 2, v = (b + d) / 2, size = Math.max(c - a, d - b);
@@ -1142,10 +1133,18 @@ renderer.domElement.addEventListener("pointerup", (e) => {
   buildingInfo.show(hit && hit.object === buildings ? buildings.userData.owner[hit.faceIndex] ?? -1 : -1);
 });
 const buildingInfo = initBuildingInfo({ THREE, scene, $, buildingData, toX, toZ, lonLatFromWorld, parcelAt });
-const printMap = initPrintMap({
-  THREE, renderer, scene, camera, controls, sun, W, H, toX, toZ, heightAt, chunks, chunkSize: meta.chunk, updateTerrainLOD,
-  setStatus: (t) => { if (t) $("hover").textContent = t; },
-});
+// Close buttons on the right-hand cards.
+$("parcel-close").onclick = () => selectParcel(null, false);
+$("building-close").onclick = () => buildingInfo.show(-1);
+$("flags-close").onclick = () => { $("flag-list").hidden = true; };
+// Escape unselects the property (and building) you clicked. Runs in the capture phase, before the
+// measure and line-of-sight tools handle Escape, and leaves it to them (and to edit and drive mode)
+// while they are in use.
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || drive.active || planner.editing || measure.active || sight.picking) return;
+  selectParcel(null, false);
+  buildingInfo.show(-1);
+}, true);
 // Sun hours and line of sight at a clicked spot.
 const sight = initSightlines({
   THREE, scene, $, W, H, toX, toZ, heightAt, waterLevel: meta.waterLevel, terrainCm, TC, TR, TSTEP, lat: meta.center.lat, buildingData,
@@ -1188,6 +1187,7 @@ const drive = initDrive({
 });
 
 const measure = initMeasure({ THREE, scene, renderer, $, W, H, heightAt, waterLevel: meta.waterLevel, pick });
+$("measure-close").onclick = () => measure.cancel();
 
 window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;

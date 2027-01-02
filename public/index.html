@@ -24,13 +24,29 @@
       <button id="panel-toggle" title="Hide or show the panel (H)" aria-expanded="true">&#8722;</button>
     </div>
     <div id="panel-body">
-    <div class="row">
+    <div class="row views">
       <button data-view="overview">Overview</button>
       <button data-view="island">Island</button>
       <button data-view="top">Top down</button>
     </div>
 
-    <details class="sec" data-sec="show" open>
+    <div class="row search">
+      <input id="pid-search" placeholder="Find a property by PID" inputmode="numeric" />
+      <button id="pid-go">Go</button>
+    </div>
+
+    <div class="row tools">
+      <button id="measure-btn" title="Measure a distance (M)">Measure</button>
+      <button id="sun-btn" title="Hours of direct sun at a spot, for gardens and solar">Sun hours</button>
+      <button id="sight-btn" title="What can be seen from a spot, and who could see it">Line of sight</button>
+    </div>
+
+    <div class="drive-row">
+      <button id="drive-btn" title="Drive from the middle of the view">Drive</button>
+      <select id="drive-vehicle" title="Vehicle"></select>
+    </div>
+
+    <details class="sec" data-sec="show">
       <summary>Show</summary>
       <div class="checks">
         <label><input type="checkbox" id="show-trees" checked /> Trees</label>
@@ -50,42 +66,6 @@
         </select>
       </label>
       <div id="grid-legend" class="legend" hidden><i style="background:#40f25a"></i>&lt;5% <i style="background:#ffeb33"></i>10% <i style="background:#ff8c1a"></i>15% <i style="background:#ff2e1f"></i>20%+ slope</div>
-    </details>
-
-    <details class="sec" data-sec="tools" open>
-      <summary>Find and measure</summary>
-      <div class="row search">
-        <input id="pid-search" placeholder="Find PID, e.g. 00073130" inputmode="numeric" />
-        <button id="pid-go">Go</button>
-      </div>
-      <button id="measure-btn" class="wide" title="Shortcut: M">Measure distance</button>
-      <div class="row sight-row">
-        <button id="sun-btn" title="Hours of direct sun at a spot, for gardens and solar">Sun hours</button>
-        <button id="sight-btn" title="What can be seen from a spot, and who could see it">Line of sight</button>
-        <button id="sight-clear" title="Remove the result">Clear</button>
-      </div>
-      <label class="sub inline">Line of sight from <select id="sight-eye">
-        <option value="1.7">standing (1.7 m)</option>
-        <option value="5">a 2nd-floor window (5 m)</option>
-        <option value="10">a roof or tower (10 m)</option>
-      </select></label>
-    </details>
-    <div id="parcel-info" hidden></div>
-    <div id="building-info" hidden></div>
-    <div id="flag-list" hidden></div>
-    <div id="measure-info" hidden></div>
-    <div id="sight-info" hidden></div>
-
-    <details class="sec" data-sec="drive" open>
-      <summary>Drive</summary>
-      <div class="drive-row">
-        <button id="drive-btn" title="Drive from the middle of the view">Drive</button>
-        <select id="drive-vehicle" title="Vehicle"></select>
-      </div>
-      <div class="checks">
-        <label class="sub"><input type="checkbox" id="drive-trees" checked /> Trees block</label>
-        <label class="sub" title="Engine, tyres, wind and water, made live in the browser (N while driving)"><input type="checkbox" id="drive-sound" /> Sound</label>
-      </div>
     </details>
 
     <details class="sec" data-sec="time">
@@ -117,7 +97,8 @@
 
     <details class="sec" data-sec="about">
       <summary>Help and credits</summary>
-      <div class="help">WASD or left-drag: move (Shift = faster) &middot; Right-drag: rotate/tilt &middot; Scroll: zoom &middot; H: hide this panel</div>
+      <div class="help">WASD or left-drag: move (Shift = faster) &middot; Right-drag: rotate and tilt &middot; Scroll: zoom &middot;
+        Click a property or building for details &middot; Esc: unselect &middot; M: measure &middot; H: hide this panel</div>
       <div class="credits">
         Elevation: NRCan HRDEM (OGL-Canada).<br />
         Aerial photos, buildings, roads, water, property lines: Government of New Brunswick (GeoNB).
@@ -127,11 +108,43 @@
         Property lines are approximate, not a legal survey. Not for navigation.
       </div>
     </details>
-
-    <div id="hover">Point at the map for elevation</div>
-    <div class="credits short">Data: NRCan, GeoNB (OGL&ndash;NB), &copy; OpenStreetMap. See Help and credits.</div>
     </div>
   </div>
+
+  <div id="hover">Point at the map for elevation</div>
+
+  <div id="topbar">
+    <button id="sound-btn" aria-label="Sound on or off"></button>
+  </div>
+
+  <!-- Right-hand inspector: one card per thing you have picked. A card shows while its body is not hidden. -->
+  <aside id="inspector">
+    <section class="card card-parcel">
+      <header><h2>Property</h2><button class="card-x" id="parcel-close" title="Unselect (Esc)">&times;</button></header>
+      <div id="parcel-info" class="card-body" hidden></div>
+    </section>
+    <section class="card card-building">
+      <header><h2>Building</h2><button class="card-x" id="building-close" title="Unselect (Esc)">&times;</button></header>
+      <div id="building-info" class="card-body" hidden></div>
+    </section>
+    <section class="card card-sight" data-mode="sun">
+      <header><h2><span class="t-sun">Sun hours</span><span class="t-sight">Line of sight</span></h2><button class="card-x" id="sight-clear" title="Close and remove the result">&times;</button></header>
+      <label class="eye t-sight">Seen from <select id="sight-eye">
+        <option value="1.7">standing (1.7 m)</option>
+        <option value="5">a 2nd-floor window (5 m)</option>
+        <option value="10">a roof or tower (10 m)</option>
+      </select></label>
+      <div id="sight-info" class="card-body" hidden></div>
+    </section>
+    <section class="card card-measure">
+      <header><h2>Measure</h2><button class="card-x" id="measure-close" title="Clear and stop measuring">&times;</button></header>
+      <div id="measure-info" class="card-body" hidden></div>
+    </section>
+    <section class="card card-flags">
+      <header><h2>Flagged buildings</h2><button class="card-x" id="flags-close" title="Hide">&times;</button></header>
+      <div id="flag-list" class="card-body" hidden></div>
+    </section>
+  </aside>
 
   <div id="planner" hidden>
     <div class="pl-head"><h2 id="pl-title">Editing</h2><button id="pl-done">Done</button></div>

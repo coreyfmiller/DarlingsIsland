@@ -82,12 +82,12 @@ const { b, hb, start, free } = await page.evaluate(() => {
   return pick;
 });
 await page.evaluate((u, v, h) => window.viewer.drive.teleport(u, v, h), start[0], start[1], hb);
-await page.$eval("#drive-trees", (e) => (e.checked = false));
+await page.evaluate(() => (window.viewer.drive.treesBlock = false));
 await hold("w", 4);
 s = await state();
 const gap = Math.hypot(s.u - b.center[0], s.v - b.center[1]);
 console.log(`drove at a house (start ${free ?? "clear"}): stopped ${gap.toFixed(1)} m from its centre (half width ${b.halfWid.toFixed(1)} m), message "${s.message}"`);
-await page.$eval("#drive-trees", (e) => (e.checked = true));
+await page.evaluate(() => (window.viewer.drive.treesBlock = true));
 
 // Water: from the island's shore, drive toward the river.
 const shore = await page.evaluate(() => {
@@ -103,11 +103,11 @@ const shore = await page.evaluate(() => {
 });
 if (shore) {
   await page.evaluate((s) => window.viewer.drive.teleport(s.u, s.v, s.h), shore);
-  await page.$eval("#drive-trees", (e) => (e.checked = false));
+  await page.evaluate(() => (window.viewer.drive.treesBlock = false));
   await hold("w", 5);
   s = await state();
   console.log(`drove at the river: ground under vehicle ${(await page.evaluate((s) => window.viewer.drive.ground(s.u, s.v), s)).toFixed(2)} m, message "${s.message}", surface "${s.surface}"`);
-  await page.$eval("#drive-trees", (e) => (e.checked = true));
+  await page.evaluate(() => (window.viewer.drive.treesBlock = true));
 }
 
 // Climbing: find a steep, tree-free bank (about 65-95% over 12 m) and try it with the pickup (limit 70%).
@@ -124,7 +124,7 @@ const steep = await page.evaluate(() => {
 });
 console.log("steep bank found:", !!steep);
 if (steep) {
-  await page.$eval("#drive-trees", (e) => (e.checked = false));
+  await page.evaluate(() => (window.viewer.drive.treesBlock = false));
   for (const v of ["pickup"]) {
     await page.evaluate((v) => { const sel = document.getElementById("drive-vehicle"); sel.value = v; sel.onchange(); }, v);
     await page.evaluate((s) => window.viewer.drive.teleport(s.u, s.v, s.h), steep);
@@ -133,7 +133,7 @@ if (steep) {
     s = await state();
     console.log(`${s.vehicle} up a ${(steep.grade * 100).toFixed(0)}% bank: climbed ${(s.y - y0).toFixed(1)} m, ${kmh(s)} km/h`);
   }
-  await page.$eval("#drive-trees", (e) => (e.checked = true));
+  await page.evaluate(() => (window.viewer.drive.treesBlock = true));
   await page.evaluate(() => { const sel = document.getElementById("drive-vehicle"); sel.value = "pickup"; sel.onchange(); });
 }
 

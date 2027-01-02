@@ -45,16 +45,29 @@ export function initDrive(ctx) {
   let vehicle = null, wheels = [], model = null;
   const keys = new Set();
   let savedNear = camera.near, savedFar = camera.far;
-  // Engine, tyre, wind and water sound (sound.js). The Sound checkbox is remembered between visits;
-  // it goes quiet while the tab is hidden.
+  // Engine, tyre, wind and water sound (sound.js). Off unless turned on with the speaker button
+  // (top right of the screen) or N; the choice is remembered, and it goes quiet while the tab is hidden.
   const sound = makeSound();
-  const soundBox = $("drive-sound");
-  if (soundBox) {
-    soundBox.checked = localStorage.getItem("darlings-sound-on") === "1"; // off unless turned on
-    soundBox.onchange = () => { localStorage.setItem("darlings-sound-on", soundBox.checked ? "1" : "0"); sound.setEnabled(soundBox.checked && !document.hidden); };
+  const soundBtn = $("sound-btn");
+  let soundEnabled = localStorage.getItem("darlings-sound-on") === "1";
+  function setSound(on) {
+    soundEnabled = on;
+    localStorage.setItem("darlings-sound-on", on ? "1" : "0");
+    if (soundBtn) {
+      // Speaker, with sound waves when on and a cross when muted.
+      const waves = '<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>', cross = '<path d="M16 9l6 6M22 9l-6 6"/>';
+      soundBtn.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h3l5-4v14l-5-4H4z" fill="currentColor"/>${on ? waves : cross}</svg>`;
+      soundBtn.title = on ? "Sound on (N while driving). Click to mute." : "Sound off (N while driving). Click to turn on.";
+      soundBtn.classList.toggle("on", on);
+    }
+    sound.setEnabled(on && !document.hidden);
   }
-  const soundOn = () => (soundBox ? soundBox.checked : true);
+  setSound(soundEnabled);
+  if (soundBtn) soundBtn.onclick = () => setSound(!soundEnabled);
+  const soundOn = () => soundEnabled;
   document.addEventListener("visibilitychange", () => sound.setEnabled(soundOn() && !document.hidden));
+  // Trees always stop the vehicle (trees cleared in the planner don't). Tests can switch it off.
+  let treesBlock = true;
   const soundKind = () => (spec.water ? "boat" : "truck");
 
   // ----------------------------------------------------------------------------------------------
@@ -154,7 +167,7 @@ export function initDrive(ctx) {
       // than a hand-width below the waterline counts as too deep; only the very edge is wadeable.
       if (ground(pu, pv) < waterLevel - WADE) return "Water too deep";
     }
-    if ($("drive-trees").checked) {
+    if (treesBlock) {
       // Trees: trunk within the vehicle's rectangle grown by the trunk radius.
       const fx = Math.cos(heading), fz = Math.sin(heading);
       const L = spec.len / 2 + 0.35, Wd = spec.wid / 2 + 0.35;
@@ -362,7 +375,7 @@ export function initDrive(ctx) {
     if (k === "escape") exit();
     else if (k === "c") cycleCamera();
     else if (k === "r") reset();
-    else if (k === "n") { if (soundBox) { soundBox.checked = !soundBox.checked; soundBox.onchange(); } flash(soundOn() ? "Sound on" : "Sound off"); }
+    else if (k === "n") { setSound(!soundEnabled); flash(soundOn() ? "Sound on" : "Sound off"); }
     else keys.add(k);
   }, true);
   window.addEventListener("keyup", (e) => { keys.delete(e.key.toLowerCase()); }, true);
@@ -680,5 +693,7 @@ export function initDrive(ctx) {
     teleport(u, v, heading) { car.u = u; car.v = v; car.heading = heading; car.speed = 0; car.side = 0; car.y = spec.water ? waterLevel : ground(u, v); },
     place: (u, v, heading) => place(u, v, heading),
     blockedAt, ground,
+    get treesBlock() { return treesBlock; },
+    set treesBlock(on) { treesBlock = !!on; },
   };
 }

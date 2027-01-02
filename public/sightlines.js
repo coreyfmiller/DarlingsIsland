@@ -176,8 +176,10 @@ export function initSightlines({ THREE, scene, $, W, H, toX, toZ, heightAt: grou
   // UI: pick a tool, click a spot.
   let mode = null; // "sun" | "sight" | null
   const info = $("sight-info");
+  const card = info.closest(".card"); // the right-hand card; its title follows the tool
   function setMode(m) {
     mode = m;
+    if (m && card) card.dataset.mode = m;
     $("sun-btn").classList.toggle("active", m === "sun");
     $("sight-btn").classList.toggle("active", m === "sight");
     document.body.style.cursor = m ? "crosshair" : "";
