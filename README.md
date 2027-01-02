@@ -180,6 +180,14 @@ you can keep as a backup and load again later. Ctrl+Z undoes.
 
 ## Property data (PIDs)
 
+Assessment and sales (`scripts/assessment.mjs`, part of `npm run build`; `--refresh` downloads the
+latest file): Service New Brunswick's open Property Assessment Data, matched to the map's PIDs (1,434
+of 1,709). The property card shows the assessed value for the last five years with the change, the
+yearly tax, the property type and civic address, and market sales since 2009. It has no owner names.
+Sales under $1,000 are family, estate or correction transfers, so they are counted but not listed,
+and a price recorded twice within 90 days is shown once. Value per acre is shown only for bare
+land. Where one assessment covers several PIDs, the card says so.
+
 Property lines come from the Service New Brunswick parcel layer on GeoNB. It has PID, PAN, county,
 property map and title status, but no owner names. Per-property figures are in
 `public/data/parcels.csv`, which opens in Excel. The figures use the same rules as the farmland

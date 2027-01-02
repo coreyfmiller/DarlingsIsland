@@ -893,6 +893,8 @@ function updateTrees() {
 
 setStep("Loading property lines");
 const parcels = await (await fetch("data/parcels.json")).json();
+// Assessed value, tax and sales by PID (scripts/assessment.mjs). Optional: the card just leaves it out.
+const assessment = await fetch("data/assessment.json").then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 // Builds draped line segments for the given parcels, densified every 4 m so they follow the ground.
 function parcelLines(list, lift, material) {
@@ -954,6 +956,34 @@ function parcelAt(u, v) {
 }
 
 const fmtHa = (h) => `${h.toFixed(2)} ha (${(h * 2.47105).toFixed(1)} ac)`;
+const money = (n) => "$" + Math.round(n).toLocaleString("en-CA");
+// Assessment section of the property card: value with a small bar for each year, tax, type and sales.
+function assessmentHtml(pid, areaHa, buildings) {
+  const pan = assessment?.pidPan[pid], a = pan && assessment.pans[pan];
+  if (!a || !a.years.length) return "";
+  const last = a.years[a.years.length - 1], first = a.years[0];
+  const max = Math.max(...a.years.map((y) => y[1])) || 1;
+  const change = first[1] > 0 && a.years.length > 1 ? Math.round((last[1] / first[1] - 1) * 100) : null;
+  const bars = a.years.map(([yr, v]) =>
+    `<span class="abar" title="${yr}: ${money(v)}"><i style="height:${Math.max(6, Math.round((v / max) * 100))}%"></i><small>'${String(yr).slice(2)}</small></span>`).join("");
+  // Value per acre only for bare land: on a house lot it is mostly the house.
+  const bare = !buildings && !/resid|house|mobile|cottage|camp|building|garage|store|church/i.test(a.type);
+  const perAc = bare && a.pids === 1 && areaHa > 0.2 ? ` &middot; ${money(last[1] / (areaHa * 2.47105))}/ac` : "";
+  const sales = a.sales.length
+    ? `<div class="sales">${a.sales.slice(0, 6).map(([d, p]) => `<div><span>${d}</span><b>${money(p)}</b></div>`).join("")}</div>`
+      + (a.sales.length > 6 ? `<div class="sub">and ${a.sales.length - 6} earlier</div>` : "")
+    : `<div class="sub">No market sales recorded since 2009.</div>`;
+  return `<div class="assess">
+    <h3>Assessment ${last[0]}</h3>
+    <div class="assess-top"><div><b class="big">${money(last[1])}</b>${change !== null ? ` <span class="${change >= 0 ? "up" : "down"}">${change >= 0 ? "+" : ""}${change}% since ${first[0]}</span>` : ""}
+      <div class="sub">${last[2] != null ? `Tax ${money(last[2])}/yr` : ""}${perAc}</div></div>
+      <div class="abars">${bars}</div></div>
+    ${a.type || a.addr ? `<div class="sub">${[a.type, a.addr].filter(Boolean).join(" &middot; ")}</div>` : ""}
+    ${a.pids > 1 ? `<div class="sub">This assessment covers ${a.pids} PIDs together.</div>` : ""}
+    <h3>Sales since 2009</h3>${sales}
+    ${a.transfers ? `<div class="sub">${a.transfers} transfer${a.transfers > 1 ? "s" : ""} at a nominal price (family, estate) not listed.</div>` : ""}
+  </div>`;
+}
 function selectParcel(p, fly) {
   if (highlight) { scene.remove(highlight); highlight.geometry.dispose(); highlight = null; }
   const box = $("parcel-info");
@@ -978,6 +1008,7 @@ function selectParcel(p, fly) {
     Buildings: ${p.buildings}<br>
     Ground elevation: ${p.elevMin ?? "?"} to ${p.elevMax ?? "?"} m<br>
     <span class="sub">${p.county} County &middot; map ${p.propertyMap} &middot; ${p.titles}</span>
+    ${assessmentHtml(p.pid, p.areaHa, p.buildings)}
     <button id="edit-lot" class="edit-btn">Edit this property</button>`;
   $("edit-lot").onclick = () => planner.enterEdit(p);
   if (fly) {

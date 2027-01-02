@@ -105,6 +105,18 @@ canvas { display: block; }
 .card-sight { --accent: #ff8a5c; }
 .card-measure { --accent: #ffe14d; }
 #parcel-info .pid { font-weight: 700; font-size: 16px; color: #fff; margin-bottom: 2px; }
+#parcel-info h3 { margin: 10px 0 3px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); border-top: 1px solid var(--line); padding-top: 7px; }
+#parcel-info .assess-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+#parcel-info .big { font-size: 17px; color: #fff; }
+#parcel-info .up { color: #8fd694; font-size: 11.5px; }
+#parcel-info .down { color: #ff8a70; font-size: 11.5px; }
+#parcel-info .abars { display: flex; align-items: flex-end; gap: 3px; height: 38px; flex-shrink: 0; }
+#parcel-info .abar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 14px; height: 100%; }
+#parcel-info .abar i { display: block; width: 10px; background: #ffd400; opacity: 0.75; border-radius: 2px 2px 0 0; }
+#parcel-info .abar:last-child i { opacity: 1; }
+#parcel-info .abar small { font-size: 8.5px; color: var(--muted); line-height: 1.2; }
+#parcel-info .sales div { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+#parcel-info .sales span { color: var(--muted); }
 #building-info .bid { font-weight: 700; font-size: 15px; color: #fff; margin-bottom: 2px; }
 #flag-list .flags { max-height: 120px; overflow-y: auto; font-size: 12px; margin-top: 4px; }
 #inspector .card-sight .t-sight { display: none; }
