@@ -81,7 +81,7 @@ hide while you drive.
   faces the longest clear run of water. Switching between the boat and a land vehicle while driving
   moves you to water or the nearest road. The river surface is hidden inside the hull, so it
   doesn't show through the floor when the stern squats.
-- Sound (`public/sound.js`, the Sound checkbox or N, remembered): made live in the browser with
+- Sound (`public/sound.js`, off by default; the Sound checkbox or N, remembered): made live in the browser with
   Web Audio, no recordings. Truck: a V8 note that follows the rpm of a 6-speed automatic (it drops
   at each shift), tyre noise that gets rougher off-road, and wind with speed. Boat: three outboards
   slightly out of tune with each other so they beat, gear whine, hull slap and spray with speed,

@@ -50,8 +50,8 @@ export function initDrive(ctx) {
   const sound = makeSound();
   const soundBox = $("drive-sound");
   if (soundBox) {
-    soundBox.checked = localStorage.getItem("darlings-sound") !== "0";
-    soundBox.onchange = () => { localStorage.setItem("darlings-sound", soundBox.checked ? "1" : "0"); sound.setEnabled(soundBox.checked && !document.hidden); };
+    soundBox.checked = localStorage.getItem("darlings-sound-on") === "1"; // off unless turned on
+    soundBox.onchange = () => { localStorage.setItem("darlings-sound-on", soundBox.checked ? "1" : "0"); sound.setEnabled(soundBox.checked && !document.hidden); };
   }
   const soundOn = () => (soundBox ? soundBox.checked : true);
   document.addEventListener("visibilitychange", () => sound.setEnabled(soundOn() && !document.hidden));
